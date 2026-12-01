@@ -2,6 +2,15 @@
 // No DOM, no clocks, no built-in randomness: every draw comes from the seeded RNG
 // carried in the world, so step is a pure function of its inputs (spec #1, ADR-0001).
 
+import {
+  FIELD_WIDTH,
+  PADDLE_BASELINE_Y,
+  PADDLE_WIDTH,
+  PADDLE_HEIGHT,
+  BALL_RADIUS,
+  LIVES_PER_RUN,
+} from "./layout";
+
 export type State =
   | "title"
   | "serving"
@@ -15,16 +24,26 @@ export interface Rng {
   state: number;
 }
 
+export interface Paddle {
+  x: number; // centre of the Paddle in Field coordinates
+  width: number;
+}
+
+export interface Ball {
+  x: number;
+  y: number;
+  vx: number; // px/s
+  vy: number; // px/s
+}
+
 export interface World {
   state: State;
   rng: Rng;
-}
-
-export function createWorld(seed: number): World {
-  return {
-    state: "title",
-    rng: createRng(seed),
-  };
+  paddle: Paddle;
+  ball: Ball;
+  lives: number;
+  score: number;
+  level: number;
 }
 
 // Mulberry32: a small, deterministic PRNG. drawRng advances the state without
@@ -39,4 +58,27 @@ export function drawRng(rng: Rng): { value: number; state: number } {
   const t2 = t + Math.imul(t ^ (t >>> 7), t | 61) ^ t;
   const value = ((t2 ^ (t2 >>> 14)) >>> 0) / 4294967296;
   return { value, state: a };
+}
+
+// A Ball in a Serve rides just above the Paddle, centred on it.
+export function attachBallToPaddle(paddle: Paddle): Ball {
+  return {
+    x: paddle.x,
+    y: PADDLE_BASELINE_Y - PADDLE_HEIGHT - BALL_RADIUS,
+    vx: 0,
+    vy: 0,
+  };
+}
+
+export function createWorld(seed: number): World {
+  const paddle: Paddle = { x: FIELD_WIDTH / 2, width: PADDLE_WIDTH };
+  return {
+    state: "title",
+    rng: createRng(seed),
+    paddle,
+    ball: attachBallToPaddle(paddle),
+    lives: LIVES_PER_RUN,
+    score: 0,
+    level: 1,
+  };
 }
