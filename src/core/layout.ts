@@ -17,3 +17,16 @@ export const GRID_Y = 40;
 
 // The Paddle's resting line, near the bottom of the Field.
 export const PADDLE_BASELINE_Y = FIELD_HEIGHT - 40;
+
+// Paddle and Ball dimensions and speeds (px/s). The host maps input to
+// paddle-move commands with PADDLE_SPEED; the physics runs against these
+// same numbers.
+export const PADDLE_WIDTH = 80;
+export const PADDLE_HEIGHT = 12;
+export const PADDLE_SPEED = 400;
+
+export const BALL_RADIUS = 8;
+// Level one's base speed; later Levels get higher base speeds (spec #1).
+export const BALL_BASE_SPEED = 120;
+
+export const LIVES_PER_RUN = 3;
