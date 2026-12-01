@@ -34,8 +34,8 @@ Further controls (paddle movement, pause, mute) arrive with the physics and flow
 
 - **Stack**: TypeScript in strict mode, Vite, HTML5 Canvas 2D. No game framework — the loop, physics, and collision are hand-rolled in small pure modules (ADR-0001).
 - **One deterministic core** owns all decidable state. It advances via a pure `step` function: `(world, commands, fixed time slice) → (world, events)`. The seeded RNG is part of the world (a mulberry32 state), so `step` is a pure function of its inputs. No DOM, no clocks, no `Math.random` anywhere in `src/core/` — every later ticket plugs into the same seam.
-- **Field**: 800×600 internal resolution (4:3), scaled uniformly with CSS `object-fit: contain`, letterboxed when the window is not 4:3. Layout constants live in `src/core/layout.ts` so the renderer and the upcoming physics share one source of truth.
-- **Rendering, audio, and input are thin layers** below the seam: the host feeds input commands in and consumes the State and event list; it never decides anything.
+- **Field**: 800×600 internal resolution (4:3), scaled uniformly to the window by the host and letterboxed when the window is not 4:3. Layout constants live in `src/core/layout.ts` so the renderer and the upcoming physics share one source of truth.
+- **Rendering, audio, and input are thin layers** below the seam: the host maps input to commands, feeds them in, and consumes the State and event list — every game decision is made by the core.
 - **Testing**: headless vitest unit tests drive the core with a fixed time slice and a fixed seed, asserting only on observable behaviour (State, emitted events). No canvas mocking, no e2e — rendering is verified by playing.
 
 ## Repository layout

@@ -1,6 +1,7 @@
 // Thin host layer above the core seam: the DOM, the input mapping, the game
-// loop, and the renderer. It never decides anything — the core decides; the
-// host only feeds commands in and consumes events and State out (ADR-0001).
+// loop, and the renderer. It maps input to commands, feeds them in, and
+// consumes State and events out — every game decision is made by the core
+// (ADR-0001).
 
 import { createWorld, type World } from "./core/world";
 import { step, type Command } from "./core/step";
@@ -25,9 +26,10 @@ const ctx = canvas.getContext("2d")!;
 let world: World = createWorld(SEED);
 const pendingCommands: Command[] = [];
 
-// Input mapping: click or space asks the core for a start (from title) or a
-// serve (from serving). The core rejects anything it does not accept.
-const press = () => {
+// Input mapping: click or space becomes the command for the current State —
+// a start from the title, a serve while serving. The core still accepts or
+// rejects whatever arrives.
+const enqueueCommand = () => {
   if (world.state === "title") pendingCommands.push({ kind: "start" });
   else if (world.state === "serving") pendingCommands.push({ kind: "serve" });
 };
@@ -35,10 +37,20 @@ const press = () => {
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space") {
     e.preventDefault();
-    press();
+    enqueueCommand();
   }
 });
-canvas.addEventListener("mousedown", press);
+canvas.addEventListener("mousedown", enqueueCommand);
+
+// The 800x600 (4:3) Field scales uniformly to the window, letterboxed when
+// the window is not 4:3. Computed in JS so it works in every modern browser.
+const resize = () => {
+  const scale = Math.min(window.innerWidth / FIELD_WIDTH, window.innerHeight / FIELD_HEIGHT);
+  canvas.style.width = `${Math.floor(FIELD_WIDTH * scale)}px`;
+  canvas.style.height = `${Math.floor(FIELD_HEIGHT * scale)}px`;
+};
+window.addEventListener("resize", resize);
+resize();
 
 const draw = () => {
   ctx.fillStyle = "#14161f";
@@ -57,17 +69,17 @@ const draw = () => {
   ctx.strokeStyle = "#2b3245";
   ctx.lineWidth = 1;
   ctx.strokeRect(GRID_X, GRID_Y, gridW, gridH);
-  for (let c = 1; c < GRID_COLS; c++) {
+  const strokeLine = (x1: number, y1: number, x2: number, y2: number) => {
     ctx.beginPath();
-    ctx.moveTo(GRID_X + c * BRICK_WIDTH, GRID_Y);
-    ctx.lineTo(GRID_X + c * BRICK_WIDTH, GRID_Y + gridH);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
     ctx.stroke();
+  };
+  for (let c = 1; c < GRID_COLS; c++) {
+    strokeLine(GRID_X + c * BRICK_WIDTH, GRID_Y, GRID_X + c * BRICK_WIDTH, GRID_Y + gridH);
   }
   for (let r = 1; r < GRID_ROWS; r++) {
-    ctx.beginPath();
-    ctx.moveTo(GRID_X, GRID_Y + r * BRICK_HEIGHT);
-    ctx.lineTo(GRID_X + gridW, GRID_Y + r * BRICK_HEIGHT);
-    ctx.stroke();
+    strokeLine(GRID_X, GRID_Y + r * BRICK_HEIGHT, GRID_X + gridW, GRID_Y + r * BRICK_HEIGHT);
   }
 
   // Paddle baseline.
