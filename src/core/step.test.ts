@@ -13,6 +13,12 @@ import {
 
 const DT = 1000 / 60;
 
+// A world one Slice in, already served: playing, Ball in flight.
+const served = () =>
+  step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT);
+const worldInPlay = () => served().world;
+const PADDLE_TOP = PADDLE_BASELINE_Y - PADDLE_HEIGHT;
+
 describe("the deterministic core seam", () => {
   test("a fresh world starts in the title State", () => {
     const world = createWorld(42);
@@ -40,7 +46,7 @@ describe("the deterministic core seam", () => {
   const maxServeAngle = Math.PI / 4; // spec #1: up to 45° above horizontal
 
   test("a serve from serving launches at a seeded angle and moves to playing", () => {
-    const result = step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT);
+    const result = served();
     expect(result.world.state).toBe("playing");
     const launch = result.events.find((e) => e.kind === "serve-launched");
     expect(launch?.kind).toBe("serve-launched");
@@ -80,15 +86,16 @@ describe("the deterministic core seam", () => {
     expect(result.events).toEqual([]);
   });
 
-  test("a Serve launches the Ball at base speed, 15–45° from vertical, and never straight up", () => {
-    const world = step(createWorld(42), [{ kind: "start" }], DT).world;
-    const result = step(world, [{ kind: "serve" }], DT);
+  test("a Serve launches the Ball at base speed, 15–45° above horizontal, and never straight up", () => {
+    const result = served();
     const launch = result.events.find((e) => e.kind === "serve-launched")!;
     expect(launch.kind).toBe("serve-launched");
-    // 15° ≤ |angle| ≤ 45°: never straight up, never flatter than 45° (ticket #3).
+    // 15° ≤ |angle| ≤ 45° above horizontal (ticket #3): the horizontal component
+    // is at least as large as the vertical one — never steep, never straight up.
     const magnitude = Math.abs(launch.angle);
     expect(magnitude).toBeGreaterThanOrEqual(Math.PI / 12);
     expect(magnitude).toBeLessThanOrEqual(Math.PI / 4);
+    expect(Math.abs(result.world.ball.vx)).toBeGreaterThanOrEqual(Math.abs(result.world.ball.vy));
     expect(result.world.ball.vy).toBeLessThan(0); // the Ball leaves the Paddle upward
     expect(Math.hypot(result.world.ball.vx, result.world.ball.vy)).toBeCloseTo(BALL_BASE_SPEED, 5);
     expect(Math.sign(result.world.ball.vx)).toBe(Math.sign(launch.angle)); // angle sign = direction
@@ -105,17 +112,15 @@ describe("the deterministic core seam", () => {
   });
 
   test("a serve angle is determined by the seed, not by chance", () => {
-    const a = step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT)
-      .events.find((e) => e.kind === "serve-launched")!;
-    const b = step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT)
-      .events.find((e) => e.kind === "serve-launched")!;
+    const a = served().events.find((e) => e.kind === "serve-launched")!;
+    const b = served().events.find((e) => e.kind === "serve-launched")!;
     expect(a.kind).toBe("serve-launched");
     expect(b.kind).toBe("serve-launched");
     expect(a.angle).toBe(b.angle);
   });
 
   test("while playing, the Ball flies at constant velocity on every time slice", () => {
-    const world = step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT).world;
+    const world = worldInPlay();
     const { x: x0, y: y0, vx: vx0, vy: vy0 } = world.ball;
     const result = step(world, [], 5 * DT); // half a second, no walls in the way
     expect(result.world.ball.x).toBeCloseTo(x0 + vx0 * (5 * DT / 1000), 5);
@@ -123,7 +128,7 @@ describe("the deterministic core seam", () => {
   });
 
   test("the Ball bounces off the top wall: velocity flips and the Ball is clamped inside", () => {
-    const world = step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT).world;
+    const world = worldInPlay();
     world.ball.x = FIELD_WIDTH / 2;
     world.ball.y = BALL_RADIUS - 1; // one px into the top wall
     world.ball.vx = 0;
@@ -134,7 +139,7 @@ describe("the deterministic core seam", () => {
   });
 
   test("the Ball bounces off the side walls: horizontal velocity flips, position clamped inside", () => {
-    const world = step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT).world;
+    const world = worldInPlay();
     world.ball.x = FIELD_WIDTH - BALL_RADIUS + 1; // one px into the right wall
     world.ball.y = FIELD_HEIGHT / 2;
     world.ball.vx = BALL_BASE_SPEED;
@@ -143,7 +148,7 @@ describe("the deterministic core seam", () => {
     expect(rightBounce.world.ball.vx).toBe(-BALL_BASE_SPEED);
     expect(rightBounce.world.ball.x).toBeGreaterThanOrEqual(FIELD_WIDTH - BALL_RADIUS);
 
-    const leftWorld = step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT).world;
+    const leftWorld = worldInPlay();
     leftWorld.ball.x = BALL_RADIUS - 1; // one px into the left wall
     leftWorld.ball.y = FIELD_HEIGHT / 2;
     leftWorld.ball.vx = -BALL_BASE_SPEED;
@@ -152,10 +157,6 @@ describe("the deterministic core seam", () => {
     expect(leftBounce.world.ball.vx).toBe(BALL_BASE_SPEED);
     expect(leftBounce.world.ball.x).toBeLessThanOrEqual(BALL_RADIUS);
   });
-
-  const worldInPlay = () =>
-    step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT).world;
-  const PADDLE_TOP = PADDLE_BASELINE_Y - PADDLE_HEIGHT;
 
   test("a hit on the Paddle centre sends the Ball straight up at the same speed, emitting paddle-hit", () => {
     const world = worldInPlay();
@@ -254,7 +255,7 @@ describe("the deterministic core seam", () => {
   });
 
   test("a new-run command is ignored while playing", () => {
-    const world = step(step(createWorld(42), [{ kind: "start" }], DT).world, [{ kind: "serve" }], DT).world;
+    const world = worldInPlay();
     const result = step(world, [{ kind: "new-run" }], DT);
     expect(result.world.state).toBe("playing");
     expect(result.events).toEqual([]);

@@ -63,21 +63,22 @@ export function step(
     }
     if (command.kind === "serve" && next.state === "serving") {
       // The seeded RNG decides the serve: a coin flip picks the direction, and a
-      // second draw picks the magnitude in [15°, 45°] (ticket #3). The angle
-      // reported is signed: 0 is straight up, positive is right, negative left.
+      // second draw picks the magnitude — 15–45° above horizontal (ticket #3).
+      // The reported angle is signed: the magnitude is the angle above
+      // horizontal, the sign is the direction (positive = right, negative = left).
       const dir = drawRng(next.rng);
       next.rng = { state: dir.state };
       const mag = drawRng(next.rng);
       next.rng = { state: mag.state };
       const direction = dir.value < 0.5 ? -1 : 1;
-      const angle =
-        direction * (Math.PI / 12 + (Math.PI / 4 - Math.PI / 12) * mag.value);
+      const angle = Math.PI / 12 + (Math.PI / 4 - Math.PI / 12) * mag.value;
       next.ball = {
         ...attachBallToPaddle(next.paddle),
-        vx: Math.sin(angle) * BALL_BASE_SPEED,
-        vy: -Math.cos(angle) * BALL_BASE_SPEED,
+        // Above horizontal: cos drives the flight, sin the climb.
+        vx: Math.cos(angle) * BALL_BASE_SPEED * direction,
+        vy: -Math.sin(angle) * BALL_BASE_SPEED,
       };
-      events.push({ kind: "serve-launched", angle });
+      events.push({ kind: "serve-launched", angle: direction * angle });
       changeState("playing");
     }
     if (

@@ -8,6 +8,12 @@ import { step, type Command } from "./core/step";
 import {
   FIELD_WIDTH,
   FIELD_HEIGHT,
+  GRID_X,
+  GRID_Y,
+  GRID_COLS,
+  GRID_ROWS,
+  BRICK_WIDTH,
+  BRICK_HEIGHT,
   PADDLE_BASELINE_Y,
   PADDLE_HEIGHT,
   BALL_RADIUS,
@@ -27,6 +33,27 @@ let world = createWorld(SEED);
 let accumulatorMs = 0;
 let lastFrame = performance.now();
 
+// The Best score is the only thing the host persists (spec #1): the core
+// is pure, so the host reads and writes localStorage.
+const BEST_KEY = "mirai-brick-breaker:best";
+let best = 0;
+try {
+  best = Number(localStorage.getItem(BEST_KEY)) || 0;
+} catch {
+  best = 0;
+}
+// Idempotent: once the Best is recorded, the score can no longer beat it.
+const recordBest = (score: number) => {
+  if (score > best) {
+    best = score;
+    try {
+      localStorage.setItem(BEST_KEY, String(best));
+    } catch {
+      // persistence is a nicety; play on without it
+    }
+  }
+};
+
 // -- letterboxing: fit the 4:3 field into the window, centred --
 function fitToWindow() {
   const dpr = window.devicePixelRatio || 1;
@@ -45,62 +72,105 @@ fitToWindow();
 
 // -- input: keyboard + pointer below the seam, both mapped to commands --
 const keys = { left: false, right: false };
-// The pointer's latest x in field coordinates. It only drives the Paddle
-// while it has been moving recently, so keyboard is not shadowed by a
-// mouse that went still.
+// The pointer's latest x in field coordinates. Consumed on the next slice,
+// so the Paddle only reacts when the pointer actually moves and keyboard
+// is never shadowed by a still mouse.
 let pointerX: number | null = null;
-let pointerMovedAt = 0;
-const POINTER_WINDOW_MS = 150;
 
-window.addEventListener("keydown", (e) => {
-  const pressed = (k: string) => e.key === k;
-  if (pressed("ArrowLeft") || pressed("a")) keys.left = true;
-  if (pressed("ArrowRight") || pressed("d")) keys.right = true;
-  const tapped =
-    pressed(" ") || pressed("ArrowUp") || pressed("w") || pressed("Enter");
-  if (tapped) {
-    if (world.state === "title")
-      world = step(world, [{ kind: "start" }], DT_MS).world;
-    else if (world.state === "serving")
-      world = step(world, [{ kind: "serve" }], DT_MS).world;
-    else if (world.state === "game-over")
-      world = step(world, [{ kind: "new-run" }], DT_MS).world;
-    e.preventDefault();
-  }
-  if (pressed("ArrowLeft") || pressed("ArrowRight")) e.preventDefault();
-});
-window.addEventListener("keyup", (e) => {
-  if (e.key === "ArrowLeft" || e.key === "a") keys.left = false;
-  if (e.key === "ArrowRight" || e.key === "d") keys.right = false;
-});
-
-canvas.addEventListener("pointermove", (e) => {
-  const rect = canvas.getBoundingClientRect();
-  // map the pointer from CSS pixels into field coordinates
-  pointerX = ((e.clientX - rect.left) / rect.width) * FIELD_WIDTH;
-  pointerMovedAt = performance.now();
-});
-
-canvas.addEventListener("pointerdown", () => {
+// One input, three meanings: a start from the title, a serve while
+// serving, a new Run from game over. The core still accepts or rejects
+// whatever arrives.
+function tap() {
   if (world.state === "title")
     world = step(world, [{ kind: "start" }], DT_MS).world;
   else if (world.state === "serving")
     world = step(world, [{ kind: "serve" }], DT_MS).world;
   else if (world.state === "game-over")
     world = step(world, [{ kind: "new-run" }], DT_MS).world;
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft") keys.left = true;
+  if (e.key === "ArrowRight") keys.right = true;
+  if (e.key === " ") tap();
+  // the canvas owns the arrows and the space bar, not the page scroll
+  if (e.key === " " || e.key === "ArrowLeft" || e.key === "ArrowRight") e.preventDefault();
+});
+window.addEventListener("keyup", (e) => {
+  if (e.key === "ArrowLeft") keys.left = false;
+  if (e.key === "ArrowRight") keys.right = false;
 });
 
-
+canvas.addEventListener("pointermove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  // map the pointer from CSS pixels into field coordinates
+  pointerX = ((e.clientX - rect.left) / rect.width) * FIELD_WIDTH;
+});
+canvas.addEventListener("pointerdown", tap);
 
 // -- rendering --
-const INK = "#e8e6e3"; // Mirai white-ink on paper
-const ACCENT = "#d94f30"; // Mirai accent red (serve dot, title underline)
+const LIGHT = "#e8ecf4";
+const MUTED = "#7c8aa0";
+const ACCENT = "#d94f30"; // the waiting Ball's dot
 
 function draw(w: World) {
-  ctx.clearRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+  // Field background.
+  ctx.fillStyle = "#14161f";
+  ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
 
-  // Paddle — a short ink bar resting on the baseline.
-  ctx.fillStyle = INK;
+  // Field frame.
+  ctx.strokeStyle = "#3a4356";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, FIELD_WIDTH - 2, FIELD_HEIGHT - 2);
+
+  // Brick grid area — the Bricks of the coming Levels will fill it
+  // (ticket #5); for now it is a quiet placeholder.
+  const gridW = GRID_COLS * BRICK_WIDTH;
+  const gridH = GRID_ROWS * BRICK_HEIGHT;
+  ctx.fillStyle = "#1d2230";
+  ctx.fillRect(GRID_X, GRID_Y, gridW, gridH);
+  ctx.strokeStyle = "#2b3245";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(GRID_X, GRID_Y, gridW, gridH);
+  for (let c = 1; c < GRID_COLS; c++) {
+    ctx.beginPath();
+    ctx.moveTo(GRID_X + c * BRICK_WIDTH, GRID_Y);
+    ctx.lineTo(GRID_X + c * BRICK_WIDTH, GRID_Y + gridH);
+    ctx.stroke();
+  }
+  for (let r = 1; r < GRID_ROWS; r++) {
+    ctx.beginPath();
+    ctx.moveTo(GRID_X, GRID_Y + r * BRICK_HEIGHT);
+    ctx.lineTo(GRID_X + gridW, GRID_Y + r * BRICK_HEIGHT);
+    ctx.stroke();
+  }
+
+  // Paddle baseline.
+  ctx.strokeStyle = "#4c5a75";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, PADDLE_BASELINE_Y);
+  ctx.lineTo(FIELD_WIDTH, PADDLE_BASELINE_Y);
+  ctx.stroke();
+
+  // HUD top strip — score left, level centre, lives right (spec #1).
+  ctx.fillStyle = LIGHT;
+  ctx.font = "600 18px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText(`score ${w.score}`, 24, 20);
+  ctx.textAlign = "center";
+  ctx.fillText(`level ${w.level}`, FIELD_WIDTH / 2, 20);
+  // Lives as small ball icons.
+  for (let i = 0; i < w.lives; i++) {
+    ctx.beginPath();
+    ctx.arc(FIELD_WIDTH - 24 - i * 18, 20, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.textAlign = "left";
+
+  // Paddle — a short bar resting on the baseline.
+  ctx.fillStyle = LIGHT;
   ctx.fillRect(
     w.paddle.x - w.paddle.width / 2,
     PADDLE_BASELINE_Y - PADDLE_HEIGHT,
@@ -108,52 +178,43 @@ function draw(w: World) {
     PADDLE_HEIGHT
   );
 
-  // Ball — the ink dot.
+  // Ball — a dot. While serving it waits on the Paddle in accent.
+  ctx.fillStyle = w.state === "serving" ? ACCENT : LIGHT;
   ctx.beginPath();
   ctx.arc(w.ball.x, w.ball.y, BALL_RADIUS, 0, Math.PI * 2);
   ctx.fill();
 
-  // HUD — score left, lives right (spec #1).
-  ctx.font = "600 28px system-ui, sans-serif";
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-  ctx.fillStyle = INK;
-  ctx.fillText(`score ${w.score}`, 24, 36);
-  ctx.textAlign = "right";
-  ctx.fillText("lives " + "●".repeat(w.lives), FIELD_WIDTH - 24, 36);
-  ctx.textAlign = "left";
-
-  // State overlays — the Title, the Serve hint, and the Game Over line
-  // are all painted host-side; the core only knows the state.
+  // State overlays — the Title, the Serve hint, and the Game Over lines
+  // are painted host-side; the core only knows the state.
   ctx.textAlign = "center";
   if (w.state === "title") {
-    ctx.font = "700 72px system-ui, sans-serif";
-    ctx.fillText("brick breaker", FIELD_WIDTH / 2, FIELD_HEIGHT / 2 - 60);
-    ctx.font = "400 30px system-ui, sans-serif";
-    ctx.fillText("— mirais —", FIELD_WIDTH / 2, FIELD_HEIGHT / 2);
+    ctx.fillStyle = LIGHT;
+    ctx.font = "700 48px system-ui, sans-serif";
+    ctx.fillText("MIRAI Brick Breaker", FIELD_WIDTH / 2, 220);
+    ctx.fillStyle = MUTED;
+    ctx.font = "400 20px system-ui, sans-serif";
+    ctx.fillText(`best ${best}`, FIELD_WIDTH / 2, 265);
+    ctx.fillText("mouse or ← → — move the paddle", FIELD_WIDTH / 2, 305);
+    ctx.fillText("click or space — serve the ball", FIELD_WIDTH / 2, 330);
+    ctx.fillStyle = LIGHT;
     ctx.font = "400 24px system-ui, sans-serif";
-    ctx.fillText("tap or press space to start", FIELD_WIDTH / 2, FIELD_HEIGHT / 2 + 64);
+    ctx.fillText("click or press space to start", FIELD_WIDTH / 2, 390);
   } else if (w.state === "serving") {
-    ctx.font = "400 24px system-ui, sans-serif";
-    ctx.fillText("tap or press space to serve", FIELD_WIDTH / 2, FIELD_HEIGHT / 2);
-    // the accent dot waits on the paddle's tip
-    ctx.fillStyle = ACCENT;
-    ctx.beginPath();
-    ctx.arc(w.ball.x, w.ball.y, BALL_RADIUS, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = MUTED;
+    ctx.font = "400 20px system-ui, sans-serif";
+    ctx.fillText("click or press space to serve", FIELD_WIDTH / 2, 540);
   } else if (w.state === "game-over") {
+    ctx.fillStyle = LIGHT;
     ctx.font = "700 56px system-ui, sans-serif";
-    ctx.fillText("game over", FIELD_WIDTH / 2, FIELD_HEIGHT / 2 - 30);
-    ctx.font = "400 26px system-ui, sans-serif";
-    ctx.fillText(
-      `final score ${w.score}`,
-      FIELD_WIDTH / 2,
-      FIELD_HEIGHT / 2 + 22
-    );
-    ctx.fillText("tap or press space for a new run", FIELD_WIDTH / 2, FIELD_HEIGHT / 2 + 64);
+    ctx.fillText("game over", FIELD_WIDTH / 2, 250);
+    ctx.font = "400 24px system-ui, sans-serif";
+    ctx.fillText(`final score ${w.score}`, FIELD_WIDTH / 2, 300);
+    ctx.fillStyle = MUTED;
+    ctx.font = "400 20px system-ui, sans-serif";
+    ctx.fillText(`best ${best}`, FIELD_WIDTH / 2, 335);
+    ctx.fillText("click or press space for a new run", FIELD_WIDTH / 2, 380);
   }
   ctx.textAlign = "left";
-  ctx.fillStyle = INK;
 }
 
 // -- the loop: fixed-timestep core, 60 Hz, on any display rate --
@@ -169,11 +230,9 @@ function frame(now: number) {
     if (world.state === "serving" || world.state === "playing") {
       if (keys.left) commands.push({ kind: "paddle-move", dx: -PADDLE_SPEED * (DT_MS / 1000) });
       if (keys.right) commands.push({ kind: "paddle-move", dx: PADDLE_SPEED * (DT_MS / 1000) });
-      if (
-        pointerX !== null &&
-        now - pointerMovedAt < POINTER_WINDOW_MS
-      ) {
+      if (pointerX !== null) {
         commands.push({ kind: "paddle-move", dx: pointerX - world.paddle.x });
+        pointerX = null;
       }
     }
     const result = step(world, commands, DT_MS);
@@ -181,6 +240,7 @@ function frame(now: number) {
     accumulatorMs -= DT_MS;
   }
 
+  if (world.state === "game-over") recordBest(world.score);
   draw(world);
   requestAnimationFrame(frame);
 }
