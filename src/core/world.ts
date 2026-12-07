@@ -10,6 +10,7 @@ import {
   BALL_RADIUS,
   LIVES_PER_RUN,
 } from "./layout";
+import { buildLevel } from "./levels";
 
 export type State =
   | "title"
@@ -36,14 +37,29 @@ export interface Ball {
   vy: number; // px/s
 }
 
+// A tile in a Level's grid. The renderer reads row and toughness; the
+// physics runs against the same coordinates.
+export interface Brick {
+  row: number; // grid row, 0 from the top (drives the row colour)
+  col: number; // grid column, 0 from the left
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  toughness: number; // hits left before the Brick shatters
+  maxToughness: number; // starting toughness (1 = Standard, >1 = Tough)
+}
+
 export interface World {
   state: State;
   rng: Rng;
   paddle: Paddle;
   ball: Ball;
+  bricks: Brick[];
   lives: number;
   score: number;
   level: number;
+  interstitialMs: number; // time left in the Interstitial State
 }
 
 // Mulberry32: a small, deterministic PRNG. drawRng advances the state without
@@ -77,8 +93,10 @@ export function createWorld(seed: number): World {
     rng: createRng(seed),
     paddle,
     ball: attachBallToPaddle(paddle),
+    bricks: buildLevel(1),
     lives: LIVES_PER_RUN,
     score: 0,
     level: 1,
+    interstitialMs: 0,
   };
 }

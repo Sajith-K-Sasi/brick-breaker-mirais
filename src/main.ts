@@ -3,17 +3,12 @@
 // This file only: feeds commands into step() each frame, reads the World,
 // and paints it. Verified by typecheck, build, and play.
 
-import { createWorld, type World } from "./core/world";
-import { step, type Command } from "./core/step";
+import { createWorld, type World, type Brick } from "./core/world";
+import { step, type Command, type GameEvent } from "./core/step";
+import { LEVEL_COUNT } from "./core/levels";
 import {
   FIELD_WIDTH,
   FIELD_HEIGHT,
-  GRID_X,
-  GRID_Y,
-  GRID_COLS,
-  GRID_ROWS,
-  BRICK_WIDTH,
-  BRICK_HEIGHT,
   PADDLE_BASELINE_Y,
   PADDLE_HEIGHT,
   BALL_RADIUS,
@@ -85,7 +80,7 @@ function tap() {
     world = step(world, [{ kind: "start" }], DT_MS).world;
   else if (world.state === "serving")
     world = step(world, [{ kind: "serve" }], DT_MS).world;
-  else if (world.state === "game-over")
+  else if (world.state === "game-over" || world.state === "victory")
     world = step(world, [{ kind: "new-run" }], DT_MS).world;
 }
 
@@ -113,6 +108,76 @@ const LIGHT = "#e8ecf4";
 const MUTED = "#7c8aa0";
 const ACCENT = "#d94f30"; // the waiting Ball's dot
 
+// One colour per grid row, so the Field reads at a glance (spec #1).
+// Tough Bricks render as the same hue, visibly darker (spec #1).
+const ROW_COLORS = [
+  "#e5484d",
+  "#e79a3c",
+  "#f5d90a",
+  "#46a758",
+  "#3ad4c3",
+  "#3e63dd",
+  "#6e4d9e",
+  "#d6409f",
+  "#8f5b36",
+  "#888f9e",
+];
+const shade = (hex: string, f: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * f);
+  const g = Math.round(((n >> 8) & 255) * f);
+  const b = Math.round((n & 255) * f);
+  return `rgb(${r},${g},${b})`;
+};
+const brickColor = (b: Brick) => {
+  const base = ROW_COLORS[b.row % ROW_COLORS.length];
+  return b.maxToughness > 1 ? shade(base, 0.55) : base;
+};
+
+// Shatter particles: host-side juice, spawned from brick-shattered events.
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number; // seconds remaining
+  color: string;
+}
+let particles: Particle[] = [];
+function spawnShatter(x: number, y: number, row: number) {
+  const color = ROW_COLORS[row % ROW_COLORS.length];
+  for (let i = 0; i < 12; i++) {
+    const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.4;
+    const speed = 60 + Math.random() * 140;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 40,
+      life: 0.4 + Math.random() * 0.25,
+      color,
+    });
+  }
+}
+function updateParticles(dtMs: number) {
+  const dt = dtMs / 1000;
+  for (const p of particles) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 500 * dt; // gravity
+    p.life -= dt;
+  }
+  particles = particles.filter((p) => p.life > 0);
+}
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = Math.min(1, p.life / 0.25);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
+  }
+  ctx.globalAlpha = 1;
+}
+
 function draw(w: World) {
   // Field background.
   ctx.fillStyle = "#14161f";
@@ -123,27 +188,20 @@ function draw(w: World) {
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, FIELD_WIDTH - 2, FIELD_HEIGHT - 2);
 
-  // Brick grid area — the Bricks of the coming Levels will fill it
-  // (ticket #5); for now it is a quiet placeholder.
-  const gridW = GRID_COLS * BRICK_WIDTH;
-  const gridH = GRID_ROWS * BRICK_HEIGHT;
-  ctx.fillStyle = "#1d2230";
-  ctx.fillRect(GRID_X, GRID_Y, gridW, gridH);
-  ctx.strokeStyle = "#2b3245";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(GRID_X, GRID_Y, gridW, gridH);
-  for (let c = 1; c < GRID_COLS; c++) {
-    ctx.beginPath();
-    ctx.moveTo(GRID_X + c * BRICK_WIDTH, GRID_Y);
-    ctx.lineTo(GRID_X + c * BRICK_WIDTH, GRID_Y + gridH);
-    ctx.stroke();
+  // Bricks — every live Brick in the World, coloured by row. Tough Bricks
+  // carry their hue darker, so multi-hit Bricks are readable at a glance.
+  for (const b of w.bricks) {
+    ctx.fillStyle = brickColor(b);
+    ctx.fillRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2);
+    if (b.maxToughness > 1) {
+      // Remaining hits as a chevron of dots along the Brick's bottom edge.
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      for (let i = 0; i < b.toughness - 1; i++) {
+        ctx.fillRect(b.x + b.width / 2 - 2, b.y + b.height - 8 - i * 6, 4, 4);
+      }
+    }
   }
-  for (let r = 1; r < GRID_ROWS; r++) {
-    ctx.beginPath();
-    ctx.moveTo(GRID_X, GRID_Y + r * BRICK_HEIGHT);
-    ctx.lineTo(GRID_X + gridW, GRID_Y + r * BRICK_HEIGHT);
-    ctx.stroke();
-  }
+  drawParticles();
 
   // Paddle baseline.
   ctx.strokeStyle = "#4c5a75";
@@ -203,6 +261,28 @@ function draw(w: World) {
     ctx.fillStyle = MUTED;
     ctx.font = "400 20px system-ui, sans-serif";
     ctx.fillText("click or press space to serve", FIELD_WIDTH / 2, 540);
+  } else if (w.state === "interstitial") {
+    ctx.fillStyle = LIGHT;
+    ctx.font = "700 48px system-ui, sans-serif";
+    ctx.fillText(`Level ${w.level} cleared!`, FIELD_WIDTH / 2, 250);
+    ctx.fillStyle = MUTED;
+    ctx.font = "400 24px system-ui, sans-serif";
+    ctx.fillText(
+      w.level < LEVEL_COUNT ? "next level coming up…" : "final results coming up…",
+      FIELD_WIDTH / 2,
+      300
+    );
+  } else if (w.state === "victory") {
+    ctx.fillStyle = LIGHT;
+    ctx.font = "700 56px system-ui, sans-serif";
+    ctx.fillText("victory!", FIELD_WIDTH / 2, 240);
+    ctx.font = "400 24px system-ui, sans-serif";
+    ctx.fillText(`final score ${w.score}`, FIELD_WIDTH / 2, 295);
+    ctx.fillStyle = MUTED;
+    ctx.font = "400 20px system-ui, sans-serif";
+    ctx.fillText(`best ${best}`, FIELD_WIDTH / 2, 330);
+    ctx.fillStyle = LIGHT;
+    ctx.fillText("click or press space for a new run", FIELD_WIDTH / 2, 380);
   } else if (w.state === "game-over") {
     ctx.fillStyle = LIGHT;
     ctx.font = "700 56px system-ui, sans-serif";
@@ -215,6 +295,11 @@ function draw(w: World) {
     ctx.fillText("click or press space for a new run", FIELD_WIDTH / 2, 380);
   }
   ctx.textAlign = "left";
+}
+
+// Juice is host-side: shatters burst particles where the Brick stood.
+function spawnFromEvents(event: GameEvent) {
+  if (event.kind === "brick-shattered") spawnShatter(event.x, event.y, event.row);
 }
 
 // -- the loop: fixed-timestep core, 60 Hz, on any display rate --
@@ -236,11 +321,14 @@ function frame(now: number) {
       }
     }
     const result = step(world, commands, DT_MS);
+    for (const event of result.events) spawnFromEvents(event);
     world = result.world;
     accumulatorMs -= DT_MS;
   }
 
-  if (world.state === "game-over") recordBest(world.score);
+  if (world.state === "game-over" || world.state === "victory") recordBest(world.score);
+  // Particles drift at one fixed slice per frame — juice, not physics.
+  updateParticles(DT_MS);
   draw(world);
   requestAnimationFrame(frame);
 }
