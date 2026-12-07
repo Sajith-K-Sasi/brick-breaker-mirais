@@ -1,4 +1,4 @@
-import type { State, World } from "./world";
+import type { Brick, State, World } from "./world";
 import { attachBallToPaddle, drawRng } from "./world";
 import {
   FIELD_WIDTH,
@@ -152,7 +152,7 @@ export function step(
     // one (shallowest intrusion) is struck — one hit per slice. The Ball is
     // clamped out of the Brick, and its velocity is flipped only along the
     // axis it came in on, so a fast Ball never tunnels through (ticket #4).
-    let struck: World["bricks"][number] | undefined;
+    let struck: Brick | undefined;
     let struckAxis: "x" | "y" = "y";
     let struckIntrusion = Infinity;
     for (const brick of next.bricks) {
@@ -201,9 +201,11 @@ export function step(
       next.score += BRICK_POINTS_PER_HIT;
       events.push({ kind: "brick-hit", x: left + struck.width / 2, y: top + struck.height / 2, row: struck.row });
       const speed = Math.hypot(next.ball.vx, next.ball.vy);
-      const scale = (speed + BALL_HIT_SPEEDUP) / speed;
-      next.ball.vx *= scale;
-      next.ball.vy *= scale;
+      if (speed > 0) {
+        const scale = (speed + BALL_HIT_SPEEDUP) / speed;
+        next.ball.vx *= scale;
+        next.ball.vy *= scale;
+      }
 
       struck.toughness -= 1;
       if (struck.toughness === 0) {
