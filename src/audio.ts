@@ -37,6 +37,17 @@ function beep(
   osc.stop(start + duration + 0.01);
 }
 
+// A rising arpeggio: one note after another, spaced by `gapIn` seconds.
+function arpeggio(
+  ctx: AudioContext,
+  notes: readonly number[],
+  duration: number,
+  gapIn: number,
+  volume?: number,
+) {
+  notes.forEach((freq, i) => beep(ctx, freq, duration, i * gapIn, volume));
+}
+
 // Brick hit pitch rises by row height: the higher the Brick sits on the
 // Field, the higher the beep (spec #1). Top row (row 0) is the tallest note.
 const TOP_ROW = 9; // the Brick grid tops out at 10 rows
@@ -108,9 +119,7 @@ export function createAudioLayer(): AudioLayer {
           break;
         case "power-up-caught":
           // A three-note rising arpeggio.
-          beep(audio, 523.25, 0.09, 0);
-          beep(audio, 659.25, 0.09, 0.09);
-          beep(audio, 783.99, 0.12, 0.18);
+          arpeggio(audio, [523.25, 659.25, 783.99], 0.09, 0.09);
           break;
         case "life-lost":
           // A descending tone.
@@ -118,19 +127,11 @@ export function createAudioLayer(): AudioLayer {
           break;
         case "level-cleared":
           // A four-note rising arpeggio.
-          beep(audio, 392, 0.1, 0);
-          beep(audio, 523.25, 0.1, 0.1);
-          beep(audio, 659.25, 0.1, 0.2);
-          beep(audio, 783.99, 0.2, 0.3);
+          arpeggio(audio, [392, 523.25, 659.25, 783.99], 0.1, 0.1);
           break;
         case "victory":
           // A six-note fanfare rising, longer than the level clear.
-          beep(audio, 523.25, 0.12, 0);
-          beep(audio, 659.25, 0.12, 0.12);
-          beep(audio, 783.99, 0.12, 0.24);
-          beep(audio, 1046.5, 0.12, 0.36);
-          beep(audio, 783.99, 0.12, 0.52);
-          beep(audio, 1046.5, 0.3, 0.64);
+          arpeggio(audio, [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5], 0.12, 0.12);
           break;
         case "game-over":
           // The two-note dirge: a slow fall to the tonic.
