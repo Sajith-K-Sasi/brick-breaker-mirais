@@ -50,6 +50,25 @@ export interface Brick {
   maxToughness: number; // starting toughness (1 = Standard, >1 = Tough)
 }
 
+// The two timed Effects a Power-up can carry (ticket #6). Multi-ball arrives
+// with its own ticket and is instant, never timed.
+export type EffectKind = "wide-paddle" | "slow-ball";
+
+// A Power-up in flight: a drop from a shattering Brick, falling under
+// gravity toward the Paddle.
+export interface PowerUp {
+  kind: EffectKind;
+  x: number;
+  y: number;
+  vy: number; // px/s downward, growing with gravity
+}
+
+// An active timed Effect, counting down in milliseconds.
+export interface Effect {
+  kind: EffectKind;
+  msLeft: number;
+}
+
 export interface World {
   state: State;
   rng: Rng;
@@ -60,6 +79,8 @@ export interface World {
   score: number;
   level: number;
   interstitialMs: number; // time left in the Interstitial State
+  powerUps: PowerUp[]; // drops in flight
+  effects: Effect[]; // timed Effects currently active
 }
 
 // Mulberry32: a small, deterministic PRNG. drawRng advances the state without
@@ -98,5 +119,7 @@ export function createWorld(seed: number): World {
     score: 0,
     level: 1,
     interstitialMs: 0,
+    powerUps: [],
+    effects: [],
   };
 }

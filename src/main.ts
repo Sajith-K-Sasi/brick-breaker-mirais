@@ -3,7 +3,7 @@
 // This file only: feeds commands into step() each frame, reads the World,
 // and paints it. Verified by typecheck, build, and play.
 
-import { createWorld, type World, type Brick } from "./core/world";
+import { createWorld, type World, type Brick, type EffectKind } from "./core/world";
 import { step, type Command, type GameEvent } from "./core/step";
 import { LEVEL_COUNT } from "./core/levels";
 import {
@@ -13,6 +13,9 @@ import {
   PADDLE_HEIGHT,
   BALL_RADIUS,
   PADDLE_SPEED,
+  POWERUP_RADIUS,
+  WIDE_PADDLE_MS,
+  SLOW_BALL_MS,
 } from "./core/layout";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#field")!;
@@ -242,6 +245,42 @@ function draw(w: World) {
   ctx.arc(w.ball.x, w.ball.y, BALL_RADIUS, 0, Math.PI * 2);
   ctx.fill();
 
+  // Power-ups in flight — the coloured drop falling under gravity.
+  for (const p of w.powerUps) {
+    ctx.fillStyle = EFFECT_VISUALS[p.kind].color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, POWERUP_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#14161f";
+    ctx.font = "700 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(EFFECT_VISUALS[p.kind].letter, p.x, p.y + 0.5);
+  }
+
+  // HUD Effect badges: icon plus a shrinking timer bar per active Effect
+  // (spec #1, ticket #6).
+  {
+    let ex = 24;
+    for (const e of w.effects) {
+      const v = EFFECT_VISUALS[e.kind];
+      ctx.fillStyle = v.color;
+      ctx.beginPath();
+      ctx.arc(ex + 8, 46, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#14161f";
+      ctx.font = "700 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(v.letter, ex + 8, 46.5);
+      // The shrinking bar: the Effect's remaining time over its full duration.
+      const fraction = Math.max(0, Math.min(1, e.msLeft / v.durationMs));
+      ctx.fillStyle = "#3a4356";
+      ctx.fillRect(ex + 22, 43, 40, 6);
+      ctx.fillStyle = v.color;
+      ctx.fillRect(ex + 22, 43, 40 * fraction, 6);
+      ex += 76;
+    }
+  }
+
   // State overlays — the Title, the Serve hint, and the Game Over lines
   // are painted host-side; the core only knows the state.
   ctx.textAlign = "center";
@@ -296,6 +335,13 @@ function draw(w: World) {
   }
   ctx.textAlign = "left";
 }
+
+// Power-ups and Effects share a visual language: one hue and one letter per
+// kind, carried by the drop in flight and by the HUD badge (spec #1, ticket #6).
+const EFFECT_VISUALS: Record<EffectKind, { color: string; letter: string; durationMs: number }> = {
+  "wide-paddle": { color: "#3e63dd", letter: "W", durationMs: WIDE_PADDLE_MS },
+  "slow-ball": { color: "#3ad4c3", letter: "S", durationMs: SLOW_BALL_MS },
+};
 
 // Juice is host-side: shatters burst particles where the Brick stood.
 function spawnFromEvents(event: GameEvent) {
