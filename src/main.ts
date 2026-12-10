@@ -343,6 +343,7 @@ function draw(w: World) {
 const EFFECT_VISUALS: Record<EffectKind, { color: string; letter: string }> = {
   "wide-paddle": { color: "#3e63dd", letter: "W" },
   "slow-ball": { color: "#3ad4c3", letter: "S" },
+  "multi-ball": { color: "#f5d90a", letter: "M" },
 };
 
 // Juice is host-side: shatters burst particles where the Brick stood.

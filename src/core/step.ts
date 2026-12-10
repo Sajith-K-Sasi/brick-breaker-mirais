@@ -1,5 +1,6 @@
 import type { Brick, EffectKind, PowerUp, State, World } from "./world";
 import { attachBallToPaddle, drawRng, effectDurationMs } from "./world";
+import type { TimedEffectKind } from "./world";
 import {
   FIELD_WIDTH,
   FIELD_HEIGHT,
@@ -20,6 +21,9 @@ import {
   POWERUP_CATCH_POINTS,
   WIDE_PADDLE_WIDTH,
   SLOW_BALL_FACTOR,
+  BALL_FAN_SPREAD,
+  MAX_BALLS,
+  rotateVelocity,
 } from "./layout";
 import { buildLevel, LEVEL_COUNT } from "./levels";
 
@@ -323,10 +327,25 @@ export function step(
     for (const p of caught) {
       next.score += POWERUP_CATCH_POINTS;
       events.push({ kind: "power-up-caught", x: p.x, y: p.y, powerUpKind: p.kind });
-      const durationMs = effectDurationMs(p.kind);
-      const active = next.effects.find((e) => e.kind === p.kind);
+      if (p.kind === "multi-ball") {
+        // Multi-ball is instant, never timed (ticket #7): the Ball in play
+        // splits into a Fan of three right now, capped at three Balls total.
+        const base = next.balls[0];
+        if (base) {
+          let room = MAX_BALLS - next.balls.length;
+          for (const spread of [BALL_FAN_SPREAD, -BALL_FAN_SPREAD]) {
+            if (room <= 0) break;
+            next.balls.push({ ...base, ...rotateVelocity(base.vx, base.vy, spread) });
+            room -= 1;
+          }
+        }
+        continue;
+      }
+      const kind = p.kind as TimedEffectKind;
+      const durationMs = effectDurationMs(kind);
+      const active = next.effects.find((e) => e.kind === kind);
       if (active) active.msLeft = durationMs; // refresh, not stack
-      else next.effects.push({ kind: p.kind, msLeft: durationMs });
+      else next.effects.push({ kind, msLeft: durationMs });
     }
     syncPaddleToEffects();
 
