@@ -28,5 +28,17 @@ export const PADDLE_SPEED = 400;
 export const BALL_RADIUS = 8;
 // Level one's base speed; later Levels get higher base speeds (spec #1).
 export const BALL_BASE_SPEED = 120;
+// A Brick hit nudges the Ball faster; the speed-up is small, and the speed
+// never exceeds the global cap (spec #1, ticket #4).
+export const BALL_HIT_SPEEDUP = 8;
+export const BALL_MAX_SPEED = 200;
+
+// Scoring (spec #1): 10 points per hit on any Brick — a 2-hit Tough Brick
+// pays 20, a 3-hit one 30 — plus a bonus for clearing a Level.
+export const BRICK_POINTS_PER_HIT = 10;
+export const LEVEL_CLEAR_BONUS = 500;
+
+// The Interstitial: a brief pause between Levels before auto-advancing.
+export const INTERSTITIAL_MS = 2000;
 
 export const LIVES_PER_RUN = 3;

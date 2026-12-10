@@ -1,4 +1,4 @@
-import type { State, World } from "./world";
+import type { Brick, State, World } from "./world";
 import { attachBallToPaddle, drawRng } from "./world";
 import {
   FIELD_WIDTH,
@@ -8,8 +8,14 @@ import {
   PADDLE_HEIGHT,
   BALL_RADIUS,
   BALL_BASE_SPEED,
+  BALL_HIT_SPEEDUP,
+  BALL_MAX_SPEED,
+  BRICK_POINTS_PER_HIT,
+  LEVEL_CLEAR_BONUS,
+  INTERSTITIAL_MS,
   LIVES_PER_RUN,
 } from "./layout";
+import { buildLevel, LEVEL_COUNT } from "./levels";
 
 export type Command =
   | { kind: "start" }
@@ -21,8 +27,16 @@ export type GameEvent =
   | { kind: "state-changed"; from: State; to: State }
   | { kind: "serve-launched"; angle: number }
   | { kind: "paddle-hit" }
+  | { kind: "brick-hit"; x: number; y: number; row: number }
+  | { kind: "brick-shattered"; x: number; y: number; row: number }
+  | { kind: "level-cleared"; level: number }
+  | { kind: "victory" }
   | { kind: "life-lost" }
   | { kind: "game-over" };
+
+// Well under one time slice: a fraction of a slice is enough to call the
+// Interstitial clock out, because repeated subtraction drifts.
+const DT_EPSILON = 0.5;
 
 export interface StepResult {
   world: World;
@@ -41,10 +55,18 @@ export function step(
     ...world,
     paddle: { ...world.paddle },
     ball: { ...world.ball },
+    // Bricks are copied too: a hit lowers toughness, and the previous World
+    // must stay untouched (purity of the seam).
+    bricks: world.bricks.map((b) => ({ ...b })),
   };
   const events: GameEvent[] = [];
 
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+  // Was the Interstitial running at the start of this slice? A Level cleared
+  // within this slice enters the Interstitial now; its clock must not tick on
+  // the same slice it started.
+  const wasInterstitial = next.state === "interstitial";
 
   // The Paddle's centre never leaves the Field, whatever the command says.
   const movePaddle = (dx: number) => {
@@ -90,15 +112,17 @@ export function step(
         next.ball = attachBallToPaddle(next.paddle);
       }
     }
-    // A finished Run is replayed: from game over, a new Run begins in the
-    // serving State with the Paddle re-centred and the score and Lives
-    // reset (ticket #3).
-    if (command.kind === "new-run" && next.state === "game-over") {
+    // A finished Run is replayed: from game over or victory, a new Run
+    // begins in the serving State with the Paddle re-centred, the First
+    // Contact Bricks restored, and the score and Lives reset (tickets #3, #4).
+    if (command.kind === "new-run" && (next.state === "game-over" || next.state === "victory")) {
       next.paddle = { x: FIELD_WIDTH / 2, width: PADDLE_WIDTH };
       next.ball = attachBallToPaddle(next.paddle);
+      next.bricks = buildLevel(1);
       next.lives = LIVES_PER_RUN;
       next.score = 0;
       next.level = 1;
+      next.interstitialMs = 0;
       changeState("serving");
     }
   }
@@ -124,6 +148,72 @@ export function step(
       next.ball.vx = -next.ball.vx;
     }
 
+    // Ball–Brick collision: of every Brick the Ball overlaps, the nearest
+    // one (shallowest intrusion) is struck — one hit per slice. The Ball is
+    // clamped out of the Brick, and its velocity is flipped only along the
+    // axis it came in on, so a fast Ball never tunnels through (ticket #4).
+    let struck: Brick | undefined;
+    let struckAxis: "x" | "y" = "y";
+    let struckIntrusion = Infinity;
+    for (const brick of next.bricks) {
+      const left = brick.x;
+      const top = brick.y;
+      const right = brick.x + brick.width;
+      const bottom = brick.y + brick.height;
+      const overlapX = Math.min(right, next.ball.x + r) - Math.max(left, next.ball.x - r);
+      const overlapY = Math.min(bottom, next.ball.y + r) - Math.max(top, next.ball.y - r);
+      if (overlapX <= 0 || overlapY <= 0) continue;
+      const intrusion = overlapX + overlapY;
+      if (intrusion < struckIntrusion) {
+        struckIntrusion = intrusion;
+        struck = brick;
+        // Resolve along the axis of shallowest intrusion. A dead tie (the
+        // Ball's centre inside the Brick) goes with the moving axis.
+        if (overlapX < overlapY) struckAxis = "x";
+        else if (overlapY < overlapX) struckAxis = "y";
+        else struckAxis = Math.abs(next.ball.vx) >= Math.abs(next.ball.vy) ? "x" : "y";
+      }
+    }
+    if (struck) {
+      const left = struck.x;
+      const top = struck.y;
+      const right = struck.x + struck.width;
+      const bottom = struck.y + struck.height;
+      if (struckAxis === "y") {
+        if (next.ball.y < top + struck.height / 2) {
+          next.ball.y = top - r;
+          if (next.ball.vy > 0) next.ball.vy = -next.ball.vy;
+        } else {
+          next.ball.y = bottom + r;
+          if (next.ball.vy < 0) next.ball.vy = -next.ball.vy;
+        }
+      } else {
+        if (next.ball.x < left + struck.width / 2) {
+          next.ball.x = left - r;
+          if (next.ball.vx > 0) next.ball.vx = -next.ball.vx;
+        } else {
+          next.ball.x = right + r;
+          if (next.ball.vx < 0) next.ball.vx = -next.ball.vx;
+        }
+      }
+
+      // A hit is a hit: 10 points, a small speed-up, one hit of toughness less.
+      next.score += BRICK_POINTS_PER_HIT;
+      events.push({ kind: "brick-hit", x: left + struck.width / 2, y: top + struck.height / 2, row: struck.row });
+      const speed = Math.hypot(next.ball.vx, next.ball.vy);
+      if (speed > 0) {
+        const scale = (speed + BALL_HIT_SPEEDUP) / speed;
+        next.ball.vx *= scale;
+        next.ball.vy *= scale;
+      }
+
+      struck.toughness -= 1;
+      if (struck.toughness === 0) {
+        next.bricks = next.bricks.filter((b) => b !== struck);
+        events.push({ kind: "brick-shattered", x: left + struck.width / 2, y: top + struck.height / 2, row: struck.row });
+      }
+    }
+
     // The Paddle: a falling Ball bounces off the Paddle's top. The hit
     // offset from the Paddle's centre decides the rebound: dead centre is
     // straight up, the edges up to 45° from the vertical (spec #1).
@@ -146,6 +236,27 @@ export function step(
       }
     }
 
+    // The speed cap is global: whatever the per-hit speed-ups accumulated,
+    // the Ball never flies faster than this (spec #1, ticket #4).
+    const ballSpeed = Math.hypot(next.ball.vx, next.ball.vy);
+    if (ballSpeed > BALL_MAX_SPEED) {
+      const scale = BALL_MAX_SPEED / ballSpeed;
+      next.ball.vx *= scale;
+      next.ball.vy *= scale;
+    }
+
+    // The last Brick shattered: the Level is cleared. The bonus is paid, the
+    // Paddle re-centres with the Ball waiting on it, and the Interstitial
+    // State begins (spec #1, ticket #4).
+    if (next.state === "playing" && next.bricks.length === 0) {
+      next.score += LEVEL_CLEAR_BONUS;
+      events.push({ kind: "level-cleared", level: next.level });
+      next.paddle.x = FIELD_WIDTH / 2;
+      next.ball = attachBallToPaddle(next.paddle);
+      next.interstitialMs = INTERSTITIAL_MS;
+      changeState("interstitial");
+    }
+
     // Out the bottom: the last Ball in play has fallen, and a Life is lost.
     // With the Paddle re-centred and the Ball reset to base speed, the Run
     // returns to the next Serve — or ends if no Lives remain (ticket #3).
@@ -159,6 +270,30 @@ export function step(
       } else {
         changeState("game-over");
         events.push({ kind: "game-over" });
+      }
+    }
+  }
+
+  // The Interstitial advances on its own after its fixed duration — no
+  // command needed. When the clock runs out, the next Level's Bricks are
+  // built and the Serve begins; with no Level left to advance into, the
+  // Run ends in victory (spec #1, ticket #4).
+  if (next.state === "interstitial" && wasInterstitial) {
+    next.interstitialMs -= dtMs;
+    // A fraction of a slice is enough to call the clock out: repeated
+    // subtraction drifts, and the duration is fixed in slices.
+    if (next.interstitialMs < DT_EPSILON) {
+      if (next.level < LEVEL_COUNT) {
+        next.level += 1;
+        next.bricks = buildLevel(next.level);
+        next.paddle.x = FIELD_WIDTH / 2;
+        next.ball = attachBallToPaddle(next.paddle);
+        next.interstitialMs = 0;
+        changeState("serving");
+      } else {
+        next.interstitialMs = 0;
+        changeState("victory");
+        events.push({ kind: "victory" });
       }
     }
   }
