@@ -23,18 +23,20 @@ export const PADDLE_BASELINE_Y = FIELD_HEIGHT - 40;
 // same numbers.
 export const PADDLE_WIDTH = 80;
 export const PADDLE_HEIGHT = 12;
-export const PADDLE_SPEED = 400;
+export const PADDLE_SPEED = 500;
 
 export const BALL_RADIUS = 8;
 // Level one's base speed; later Levels get higher base speeds (spec #1).
-export const BALL_BASE_SPEED = 120;
+// Tuned up after playtest: at 120 px/s a Level-1 round trip took ~8 s, which
+// felt floaty. This puts it at ~4 s, with a paddle that still runs the Field.
+export const BALL_BASE_SPEED = 240;
 // How much faster each Level serves than the one before (spec #1, ticket #5).
-// Five Levels: 120, 135, 150, 165, 180 px/s — all inside BALL_MAX_SPEED.
-export const BALL_SPEED_PER_LEVEL = 15;
+// Five Levels: 240, 265, 290, 315, 340 px/s — all inside BALL_MAX_SPEED.
+export const BALL_SPEED_PER_LEVEL = 25;
 // A Brick hit nudges the Ball faster; the speed-up is small, and the speed
 // never exceeds the global cap (spec #1, ticket #4).
-export const BALL_HIT_SPEEDUP = 8;
-export const BALL_MAX_SPEED = 200;
+export const BALL_HIT_SPEEDUP = 12;
+export const BALL_MAX_SPEED = 420;
 
 // Multi-ball (spec #1, ticket #7): the Fan of three, capped at three Balls
 // in play, siblings fanned ±30° from the Ball in play's flight.

@@ -67,7 +67,7 @@ describe("Ball–Brick collision", () => {
     expect(result.world.balls[0].vy).toBeLessThan(0);
     expect(result.world.balls[0].y).toBeLessThanOrEqual(brick.y - BALL_RADIUS);
     // A Standard Brick shatters on the first hit.
-    expect(result.events).toContainEqual({ kind: "brick-shattered", x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, row: 0 });
+    expect(result.events).toContainEqual({ kind: "brick-shattered", x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, row: 0, maxToughness: 1 });
     expect(result.world.bricks.length).toBe(95);
   });
 
@@ -92,7 +92,7 @@ describe("Ball–Brick collision", () => {
     const second = step(first.world, [], DT);
     expect(second.world.bricks.length).toBe(71);
     expect(second.world.score).toBe(2 * BRICK_POINTS_PER_HIT);
-    expect(second.events).toContainEqual({ kind: "brick-shattered", x: tough.x + tough.width / 2, y: tough.y + tough.height / 2, row: tough.row });
+    expect(second.events).toContainEqual({ kind: "brick-shattered", x: tough.x + tough.width / 2, y: tough.y + tough.height / 2, row: tough.row, maxToughness: tough.maxToughness });
   });
 
   test("a Brick hit gives the Ball a small speed-up at the same flight angle", () => {
@@ -115,7 +115,7 @@ describe("Ball–Brick collision", () => {
     world.balls[0].x = brick.x + brick.width / 2;
     world.balls[0].y = brick.y - BALL_RADIUS - 1; // one px from contact, falling
     world.balls[0].vx = 0;
-    world.balls[0].vy = BALL_MAX_SPEED; // the fastest the game can fly: 3.33 px per slice
+    world.balls[0].vy = BALL_MAX_SPEED; // the fastest the game can fly: 7 px per slice
     const result = step(world, [], DT);
     expect(result.events).toContainEqual({ kind: "brick-hit", x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, row: 0 });
     // It bounced back up, clamped out of the Brick — it never passed through.

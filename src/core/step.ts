@@ -30,6 +30,7 @@ export type Command =
   | { kind: "start" }
   | { kind: "serve" }
   | { kind: "paddle-move"; dx: number }
+  | { kind: "pause" }
   | { kind: "new-run" };
 
 export type GameEvent =
@@ -37,7 +38,7 @@ export type GameEvent =
   | { kind: "serve-launched"; angle: number }
   | { kind: "paddle-hit" }
   | { kind: "brick-hit"; x: number; y: number; row: number }
-  | { kind: "brick-shattered"; x: number; y: number; row: number }
+  | { kind: "brick-shattered"; x: number; y: number; row: number; maxToughness: number }
   | { kind: "power-up-dropped"; x: number; y: number; powerUpKind: EffectKind }
   | { kind: "power-up-caught"; x: number; y: number; powerUpKind: EffectKind }
   | { kind: "level-cleared"; level: number }
@@ -107,6 +108,19 @@ export function step(
     if (command.kind === "start" && next.state === "title") {
       changeState("serving");
     }
+    // Pause toggles (ticket #9): from playing or serving into the paused
+    // State — which the sim already skips, so Balls freeze and Effects stop
+    // ticking — and back to where the Run was. Ignored everywhere else.
+    if (command.kind === "pause") {
+      if (next.state === "playing" || next.state === "serving") {
+        next.pausedFrom = next.state;
+        changeState("paused");
+      } else if (next.state === "paused") {
+        const back = next.pausedFrom ?? "playing";
+        next.pausedFrom = null;
+        changeState(back);
+      }
+    }
     if (command.kind === "serve" && next.state === "serving") {
       // The seeded RNG decides the serve: a coin flip picks the direction, and a
       // second draw picks the magnitude — 15–45° above horizontal (ticket #3).
@@ -154,6 +168,7 @@ export function step(
       next.interstitialMs = 0;
       next.powerUps = [];
       next.effects = [];
+      next.pausedFrom = null;
       changeState("serving");
     }
   }
@@ -258,7 +273,7 @@ export function step(
         const centreX = left + struck.width / 2;
         const centreY = top + struck.height / 2;
         next.bricks = next.bricks.filter((b) => b !== struck);
-        events.push({ kind: "brick-shattered", x: centreX, y: centreY, row: struck.row });
+        events.push({ kind: "brick-shattered", x: centreX, y: centreY, row: struck.row, maxToughness: struck.maxToughness });
         // The seeded roll decides the drop: first the chance that this Brick
         // drops at all (~15%), then the kind (ticket #6).
         const drop = drawRng(next.rng);
