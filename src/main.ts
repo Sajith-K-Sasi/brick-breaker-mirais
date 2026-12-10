@@ -3,7 +3,7 @@
 // This file only: feeds commands into step() each frame, reads the World,
 // and paints it. Verified by typecheck, build, and play.
 
-import { createWorld, type World, type Brick, type EffectKind } from "./core/world";
+import { createWorld, effectDurationMs, type World, type Brick, type EffectKind } from "./core/world";
 import { step, type Command, type GameEvent } from "./core/step";
 import { LEVEL_COUNT } from "./core/levels";
 import {
@@ -14,8 +14,6 @@ import {
   BALL_RADIUS,
   PADDLE_SPEED,
   POWERUP_RADIUS,
-  WIDE_PADDLE_MS,
-  SLOW_BALL_MS,
 } from "./core/layout";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#field")!;
@@ -258,26 +256,27 @@ function draw(w: World) {
   }
 
   // HUD Effect badges: icon plus a shrinking timer bar per active Effect
-  // (spec #1, ticket #6).
+  // (spec #1, ticket #6). They live in the HUD strip between the score and
+  // the level, above the Brick grid.
   {
-    let ex = 24;
+    let ex = 150;
     for (const e of w.effects) {
       const v = EFFECT_VISUALS[e.kind];
       ctx.fillStyle = v.color;
       ctx.beginPath();
-      ctx.arc(ex + 8, 46, 9, 0, Math.PI * 2);
+      ctx.arc(ex + 9, 20, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#14161f";
       ctx.font = "700 11px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(v.letter, ex + 8, 46.5);
+      ctx.fillText(v.letter, ex + 9, 20.5);
       // The shrinking bar: the Effect's remaining time over its full duration.
-      const fraction = Math.max(0, Math.min(1, e.msLeft / v.durationMs));
+      const fraction = Math.max(0, Math.min(1, e.msLeft / effectDurationMs(e.kind)));
       ctx.fillStyle = "#3a4356";
-      ctx.fillRect(ex + 22, 43, 40, 6);
+      ctx.fillRect(ex + 23, 16, 44, 8);
       ctx.fillStyle = v.color;
-      ctx.fillRect(ex + 22, 43, 40 * fraction, 6);
-      ex += 76;
+      ctx.fillRect(ex + 23, 16, 44 * fraction, 8);
+      ex += 80;
     }
   }
 
@@ -338,9 +337,9 @@ function draw(w: World) {
 
 // Power-ups and Effects share a visual language: one hue and one letter per
 // kind, carried by the drop in flight and by the HUD badge (spec #1, ticket #6).
-const EFFECT_VISUALS: Record<EffectKind, { color: string; letter: string; durationMs: number }> = {
-  "wide-paddle": { color: "#3e63dd", letter: "W", durationMs: WIDE_PADDLE_MS },
-  "slow-ball": { color: "#3ad4c3", letter: "S", durationMs: SLOW_BALL_MS },
+const EFFECT_VISUALS: Record<EffectKind, { color: string; letter: string }> = {
+  "wide-paddle": { color: "#3e63dd", letter: "W" },
+  "slow-ball": { color: "#3ad4c3", letter: "S" },
 };
 
 // Juice is host-side: shatters burst particles where the Brick stood.

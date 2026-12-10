@@ -1,5 +1,5 @@
 import type { Brick, EffectKind, PowerUp, State, World } from "./world";
-import { attachBallToPaddle, drawRng } from "./world";
+import { attachBallToPaddle, drawRng, effectDurationMs } from "./world";
 import {
   FIELD_WIDTH,
   FIELD_HEIGHT,
@@ -18,9 +18,7 @@ import {
   POWERUP_GRAVITY,
   POWERUP_RADIUS,
   POWERUP_CATCH_POINTS,
-  WIDE_PADDLE_MS,
   WIDE_PADDLE_WIDTH,
-  SLOW_BALL_MS,
   SLOW_BALL_FACTOR,
 } from "./layout";
 import { buildLevel, LEVEL_COUNT } from "./levels";
@@ -309,7 +307,7 @@ export function step(
     for (const p of caught) {
       next.score += POWERUP_CATCH_POINTS;
       events.push({ kind: "power-up-caught", x: p.x, y: p.y, powerUpKind: p.kind });
-      const durationMs = p.kind === "wide-paddle" ? WIDE_PADDLE_MS : SLOW_BALL_MS;
+      const durationMs = effectDurationMs(p.kind);
       const active = next.effects.find((e) => e.kind === p.kind);
       if (active) active.msLeft = durationMs; // refresh, not stack
       else next.effects.push({ kind: p.kind, msLeft: durationMs });

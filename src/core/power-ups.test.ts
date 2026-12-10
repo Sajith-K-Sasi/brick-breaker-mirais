@@ -56,7 +56,7 @@ const DROPPING_RNG_STATE = 7;
 const NON_DROPPING_RNG_STATE = 0;
 
 describe("Power-up drops", () => {
-  test("a shattering Brick with a seeded drop rolls drops a Power-up and emits power-up-dropped", () => {
+  test("a shattering Brick whose seeded roll drops pays out a Power-up and emits power-up-dropped", () => {
     const world = keepTwoBricks(servedWorld());
     world.rng = { state: DROPPING_RNG_STATE };
     const result = shatterFrontBrick(world);

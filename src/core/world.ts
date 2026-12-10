@@ -9,6 +9,8 @@ import {
   PADDLE_HEIGHT,
   BALL_RADIUS,
   LIVES_PER_RUN,
+  WIDE_PADDLE_MS,
+  SLOW_BALL_MS,
 } from "./layout";
 import { buildLevel } from "./levels";
 
@@ -95,6 +97,12 @@ export function drawRng(rng: Rng): { value: number; state: number } {
   const t2 = t + Math.imul(t ^ (t >>> 7), t | 61) ^ t;
   const value = ((t2 ^ (t2 >>> 14)) >>> 0) / 4294967296;
   return { value, state: a };
+}
+
+// How long a timed Effect lasts, by kind (spec #1, ticket #6). One source of
+// truth for the physics and the renderer alike.
+export function effectDurationMs(kind: EffectKind): number {
+  return kind === "wide-paddle" ? WIDE_PADDLE_MS : SLOW_BALL_MS;
 }
 
 // A Ball in a Serve rides just above the Paddle, centred on it.
