@@ -237,11 +237,14 @@ function draw(w: World) {
     PADDLE_HEIGHT
   );
 
-  // Ball — a dot. While serving it waits on the Paddle in accent.
+  // Balls — a dot each; every Ball in play is visible (ticket #7). While
+  // serving, the Ball waits on the Paddle in accent.
   ctx.fillStyle = w.state === "serving" ? ACCENT : LIGHT;
-  ctx.beginPath();
-  ctx.arc(w.ball.x, w.ball.y, BALL_RADIUS, 0, Math.PI * 2);
-  ctx.fill();
+  for (const ball of w.balls) {
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, BALL_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Power-ups in flight — the coloured drop falling under gravity.
   for (const p of w.powerUps) {

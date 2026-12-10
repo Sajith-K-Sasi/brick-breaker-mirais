@@ -56,16 +56,16 @@ describe("Ball–Brick collision", () => {
   test("a falling Ball bounces off a Brick, pays 10 points, and shatters a Standard Brick", () => {
     const world = worldInPlay();
     const brick = world.bricks[0];
-    world.ball.x = brick.x + brick.width / 2;
-    world.ball.y = brick.y - BALL_RADIUS - 1; // one px from contact, falling
-    world.ball.vx = 0;
-    world.ball.vy = BALL_BASE_SPEED;
+    world.balls[0].x = brick.x + brick.width / 2;
+    world.balls[0].y = brick.y - BALL_RADIUS - 1; // one px from contact, falling
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_BASE_SPEED;
     const result = step(world, [], DT);
     expect(result.events).toContainEqual({ kind: "brick-hit", x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, row: 0 });
     expect(result.world.score).toBe(BRICK_POINTS_PER_HIT);
     // Bounced up, clamped out of the Brick.
-    expect(result.world.ball.vy).toBeLessThan(0);
-    expect(result.world.ball.y).toBeLessThanOrEqual(brick.y - BALL_RADIUS);
+    expect(result.world.balls[0].vy).toBeLessThan(0);
+    expect(result.world.balls[0].y).toBeLessThanOrEqual(brick.y - BALL_RADIUS);
     // A Standard Brick shatters on the first hit.
     expect(result.events).toContainEqual({ kind: "brick-shattered", x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, row: 0 });
     expect(result.world.bricks.length).toBe(95);
@@ -75,20 +75,20 @@ describe("Ball–Brick collision", () => {
     let world = worldInPlay();
     world.bricks = buildLevel(2); // The Wedge, for its 3 Tough Bricks
     const tough = world.bricks.find((b) => b.maxToughness === 2)!;
-    world.ball.x = tough.x + tough.width / 2;
-    world.ball.y = tough.y - BALL_RADIUS - 1;
-    world.ball.vx = 0;
-    world.ball.vy = BALL_BASE_SPEED;
+    world.balls[0].x = tough.x + tough.width / 2;
+    world.balls[0].y = tough.y - BALL_RADIUS - 1;
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_BASE_SPEED;
     const first = step(world, [], DT);
     expect(first.world.bricks.length).toBe(72); // not shattered yet
     expect(first.world.bricks.find((b) => b.x === tough.x && b.y === tough.y)!.toughness).toBe(1);
     expect(first.world.score).toBe(BRICK_POINTS_PER_HIT);
     expect(first.events.some((e) => e.kind === "brick-shattered")).toBe(false);
     // Aim at the same Brick again for the second hit.
-    first.world.ball.x = tough.x + tough.width / 2;
-    first.world.ball.y = tough.y - BALL_RADIUS - 1;
-    first.world.ball.vx = 0;
-    first.world.ball.vy = BALL_BASE_SPEED;
+    first.world.balls[0].x = tough.x + tough.width / 2;
+    first.world.balls[0].y = tough.y - BALL_RADIUS - 1;
+    first.world.balls[0].vx = 0;
+    first.world.balls[0].vy = BALL_BASE_SPEED;
     const second = step(first.world, [], DT);
     expect(second.world.bricks.length).toBe(71);
     expect(second.world.score).toBe(2 * BRICK_POINTS_PER_HIT);
@@ -98,38 +98,38 @@ describe("Ball–Brick collision", () => {
   test("a Brick hit gives the Ball a small speed-up at the same flight angle", () => {
     const world = worldInPlay();
     const brick = world.bricks[0];
-    world.ball.x = brick.x + brick.width / 2;
-    world.ball.y = brick.y - BALL_RADIUS - 1;
-    world.ball.vx = 0;
-    world.ball.vy = BALL_BASE_SPEED;
+    world.balls[0].x = brick.x + brick.width / 2;
+    world.balls[0].y = brick.y - BALL_RADIUS - 1;
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_BASE_SPEED;
     const result = step(world, [], DT);
-    const speed = Math.hypot(result.world.ball.vx, result.world.ball.vy);
+    const speed = Math.hypot(result.world.balls[0].vx, result.world.balls[0].vy);
     expect(speed).toBeCloseTo(BALL_BASE_SPEED + BALL_HIT_SPEEDUP, 5);
     // The rebound is still straight up: only the magnitude changed.
-    expect(result.world.ball.vx).toBeCloseTo(0, 5);
+    expect(result.world.balls[0].vx).toBeCloseTo(0, 5);
   });
 
   test("a Ball at the global max speed still hits the Brick it aims at — no tunnelling", () => {
     const world = worldInPlay();
     const brick = world.bricks[0];
-    world.ball.x = brick.x + brick.width / 2;
-    world.ball.y = brick.y - BALL_RADIUS - 1; // one px from contact, falling
-    world.ball.vx = 0;
-    world.ball.vy = BALL_MAX_SPEED; // the fastest the game can fly: 3.33 px per slice
+    world.balls[0].x = brick.x + brick.width / 2;
+    world.balls[0].y = brick.y - BALL_RADIUS - 1; // one px from contact, falling
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_MAX_SPEED; // the fastest the game can fly: 3.33 px per slice
     const result = step(world, [], DT);
     expect(result.events).toContainEqual({ kind: "brick-hit", x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, row: 0 });
     // It bounced back up, clamped out of the Brick — it never passed through.
-    expect(result.world.ball.vy).toBeLessThan(0);
-    expect(result.world.ball.y).toBeLessThanOrEqual(brick.y - BALL_RADIUS);
+    expect(result.world.balls[0].vy).toBeLessThan(0);
+    expect(result.world.balls[0].y).toBeLessThanOrEqual(brick.y - BALL_RADIUS);
   });
 
   test("a Ball falling at the max speed from 16 px above always lands the hit — never ghosts past", () => {
     let world = worldInPlay();
     const brick = world.bricks[0];
-    world.ball.x = brick.x + brick.width / 2;
-    world.ball.y = brick.y - BALL_RADIUS - 16; // 16 px above, clear of the top wall
-    world.ball.vx = 0;
-    world.ball.vy = BALL_MAX_SPEED;
+    world.balls[0].x = brick.x + brick.width / 2;
+    world.balls[0].y = brick.y - BALL_RADIUS - 16; // 16 px above, clear of the top wall
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_MAX_SPEED;
     let slices = 0;
     while (slices < 10 && world.bricks.length === 96) {
       world = step(world, [], DT).world;
@@ -137,19 +137,19 @@ describe("Ball–Brick collision", () => {
     }
     expect(slices).toBeLessThan(10); // the collision lands well within 10 slices
     expect(world.bricks.length).toBe(95); // the aimed-at Brick shattered
-    expect(world.ball.y).toBeLessThanOrEqual(brick.y - BALL_RADIUS); // clamped out, above the face
-    expect(world.ball.vy).toBeLessThan(0); // rebounded up
+    expect(world.balls[0].y).toBeLessThanOrEqual(brick.y - BALL_RADIUS); // clamped out, above the face
+    expect(world.balls[0].vy).toBeLessThan(0); // rebounded up
   });
 
   test("the speed cap is global: a Ball faster than the cap is brought back to it", () => {
     const world = worldInPlay();
     const brick = world.bricks[0];
-    world.ball.x = brick.x + brick.width / 2;
-    world.ball.y = brick.y - BALL_RADIUS - 1;
-    world.ball.vx = 0;
-    world.ball.vy = BALL_MAX_SPEED * 5; // faster than the game ever flies
+    world.balls[0].x = brick.x + brick.width / 2;
+    world.balls[0].y = brick.y - BALL_RADIUS - 1;
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_MAX_SPEED * 5; // faster than the game ever flies
     const result = step(world, [], DT);
-    expect(Math.hypot(result.world.ball.vx, result.world.ball.vy)).toBeCloseTo(BALL_MAX_SPEED, 5);
+    expect(Math.hypot(result.world.balls[0].vx, result.world.balls[0].vy)).toBeCloseTo(BALL_MAX_SPEED, 5);
   });
 
   test("the per-hit speed-up accumulates but never exceeds the global cap", () => {
@@ -159,13 +159,13 @@ describe("Ball–Brick collision", () => {
       const brick = world.bricks[0];
       const result = step(world, [], DT);
       expect(result.events).toContainEqual({ kind: "brick-hit", x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, row: brick.row });
-      const speed = Math.hypot(result.world.ball.vx, result.world.ball.vy);
+      const speed = Math.hypot(result.world.balls[0].vx, result.world.balls[0].vy);
       expect(speed).toBeLessThanOrEqual(BALL_MAX_SPEED);
       world = result.world;
     }
     // 8 px/s per hit: however the Ball started, 30 hits drive it into the
     // global cap, which then holds.
-    expect(Math.hypot(world.ball.vx, world.ball.vy)).toBe(BALL_MAX_SPEED);
+    expect(Math.hypot(world.balls[0].vx, world.balls[0].vy)).toBe(BALL_MAX_SPEED);
   });
 });
 
@@ -177,10 +177,10 @@ describe("Ball–Brick collision", () => {
 // Level brick by brick through the seam alone.
 function aimAtFrontBrick(world: World) {
   const brick = world.bricks[0];
-  world.ball.x = brick.x + brick.width / 2;
-  world.ball.y = brick.y - BALL_RADIUS + 1;
-  world.ball.vx = 0;
-  world.ball.vy = Math.abs(world.ball.vy); // falling at the current speed
+  world.balls[0].x = brick.x + brick.width / 2;
+  world.balls[0].y = brick.y - BALL_RADIUS + 1;
+  world.balls[0].vx = 0;
+  world.balls[0].vy = Math.abs(world.balls[0].vy); // falling at the current speed
 }
 
 function clearLevel(world: World): { world: World; events: GameEvent[] } {
@@ -205,8 +205,8 @@ describe("Level clear & the Interstitial", () => {
     expect(events).toContainEqual({ kind: "level-cleared", level: 1 });
     expect(events).toContainEqual({ kind: "state-changed", from: "playing", to: "interstitial" });
     // The Ball waits on the Paddle for the next Serve.
-    expect(world.ball.x).toBe(world.paddle.x);
-    expect(world.ball.vy).toBe(0);
+    expect(world.balls[0].x).toBe(world.paddle.x);
+    expect(world.balls[0].vy).toBe(0);
   });
 
   test("the Interstitial auto-advances to the next Level: The Wedge begins in the serving State", () => {
@@ -228,8 +228,8 @@ describe("Level clear & the Interstitial", () => {
     expect(w.level).toBe(2);
     expect(w.bricks.length).toBe(72); // The Wedge
     expect(events).toContainEqual({ kind: "state-changed", from: "interstitial", to: "serving" });
-    expect(w.ball.x).toBe(w.paddle.x);
-    expect(w.ball.vy).toBe(0);
+    expect(w.balls[0].x).toBe(w.paddle.x);
+    expect(w.balls[0].vy).toBe(0);
   });
 
   test(`clearing the last available Level (of ${LEVEL_COUNT}) ends the Run in victory after the Interstitial`, () => {

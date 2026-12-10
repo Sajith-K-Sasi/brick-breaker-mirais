@@ -43,10 +43,10 @@ function keepTwoBricks(world: World): World {
 // Standard Bricks.
 function shatterFrontBrick(world: World) {
   const brick = world.bricks[0];
-  world.ball.x = brick.x + brick.width / 2;
-  world.ball.y = brick.y - BALL_RADIUS + 1;
-  world.ball.vx = 0;
-  world.ball.vy = BALL_BASE_SPEED;
+  world.balls[0].x = brick.x + brick.width / 2;
+  world.balls[0].y = brick.y - BALL_RADIUS + 1;
+  world.balls[0].vx = 0;
+  world.balls[0].vy = BALL_BASE_SPEED;
   return step(world, [], DT);
 }
 
@@ -142,10 +142,10 @@ function dropOnPaddle(world: World, kind: EffectKind): World {
 // Hold the Ball still in open space between the Bricks and the Paddle so
 // effect timers can tick without the Ball interfering.
 function stillBall(world: World): World {
-  world.ball.x = FIELD_WIDTH / 2;
-  world.ball.y = 450;
-  world.ball.vx = 0;
-  world.ball.vy = 0;
+  world.balls[0].x = FIELD_WIDTH / 2;
+  world.balls[0].y = 450;
+  world.balls[0].vx = 0;
+  world.balls[0].vy = 0;
   return world;
 }
 
@@ -200,13 +200,13 @@ describe("the slow-ball Effect", () => {
   const flightDistance = (effects: Effect[]) => {
     const world = servedWorld();
     world.effects = effects;
-    world.ball.x = 200;
-    world.ball.y = 400;
-    world.ball.vx = 100;
-    world.ball.vy = 100;
+    world.balls[0].x = 200;
+    world.balls[0].y = 400;
+    world.balls[0].vx = 100;
+    world.balls[0].vy = 100;
     let w = world;
     for (let i = 0; i < 10; i++) w = step(w, [], DT).world;
-    return Math.hypot(w.ball.x - 200, w.ball.y - 400);
+    return Math.hypot(w.balls[0].x - 200, w.balls[0].y - 400);
   };
 
   test("while slow-ball is active the Ball flies at 70% of its normal speed", () => {

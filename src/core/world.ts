@@ -75,7 +75,9 @@ export interface World {
   state: State;
   rng: Rng;
   paddle: Paddle;
-  ball: Ball;
+  // Every Ball in play. A Serve carries exactly one; a Multi-ball makes it a
+  // Fan of up to MAX_BALLS. A Life is lost only when the last one falls.
+  balls: Ball[];
   bricks: Brick[];
   lives: number;
   score: number;
@@ -121,7 +123,7 @@ export function createWorld(seed: number): World {
     state: "title",
     rng: createRng(seed),
     paddle,
-    ball: attachBallToPaddle(paddle),
+    balls: [attachBallToPaddle(paddle)],
     bricks: buildLevel(1),
     lives: LIVES_PER_RUN,
     score: 0,

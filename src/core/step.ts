@@ -62,7 +62,9 @@ export function step(
   const next: World = {
     ...world,
     paddle: { ...world.paddle },
-    ball: { ...world.ball },
+    // Every Ball in play is copied: physics moves them, and the previous
+    // World must stay untouched (purity of the seam).
+    balls: world.balls.map((b) => ({ ...b })),
     // Bricks are copied too: a hit lowers toughness, and the previous World
     // must stay untouched (purity of the seam).
     bricks: world.bricks.map((b) => ({ ...b })),
@@ -116,12 +118,14 @@ export function step(
       // The Serve's speed is the current Level's base speed: each Level flies
       // faster than the one before (spec #1, ticket #5).
       const speed = baseBallSpeed(next.level);
-      next.ball = {
-        ...attachBallToPaddle(next.paddle),
-        // Above horizontal: cos drives the flight, sin the climb.
-        vx: Math.cos(angle) * speed * direction,
-        vy: -Math.sin(angle) * speed,
-      };
+      next.balls = [
+        {
+          ...attachBallToPaddle(next.paddle),
+          // Above horizontal: cos drives the flight, sin the climb.
+          vx: Math.cos(angle) * speed * direction,
+          vy: -Math.sin(angle) * speed,
+        },
+      ];
       events.push({ kind: "serve-launched", angle: direction * angle });
       changeState("playing");
     }
@@ -131,7 +135,7 @@ export function step(
     ) {
       movePaddle(command.dx);
       if (next.state === "serving") {
-        next.ball = attachBallToPaddle(next.paddle);
+        next.balls = [attachBallToPaddle(next.paddle)];
       }
     }
     // A finished Run is replayed: from game over or victory, a new Run
@@ -139,7 +143,7 @@ export function step(
     // Contact Bricks restored, and the score and Lives reset (tickets #3, #4).
     if (command.kind === "new-run" && (next.state === "game-over" || next.state === "victory")) {
       next.paddle = { x: FIELD_WIDTH / 2, width: PADDLE_WIDTH };
-      next.ball = attachBallToPaddle(next.paddle);
+      next.balls = [attachBallToPaddle(next.paddle)];
       next.bricks = buildLevel(1);
       next.lives = LIVES_PER_RUN;
       next.score = 0;
@@ -155,85 +159,95 @@ export function step(
   if (next.state === "playing") {
     const k = dtMs / 1000;
     const paddleTop = PADDLE_BASELINE_Y - PADDLE_HEIGHT;
-    // The slow-ball Effect moves the Ball at 70% of full speed (ticket #6):
-    // the Factor rides the movement, so the Ball's own velocity — per-hit
-    // speed-ups and the global cap — is never mutated.
+    // The slow-ball Effect moves every Ball in play at 70% of full speed
+    // (ticket #6): the Factor rides the movement, so a Ball's own velocity —
+    // per-hit speed-ups and the global cap — is never mutated.
     const slowFactor = next.effects.some((e) => e.kind === "slow-ball") ? SLOW_BALL_FACTOR : 1;
-    next.ball.x += next.ball.vx * slowFactor * k;
-    next.ball.y += next.ball.vy * slowFactor * k;
-
     const r = BALL_RADIUS;
-    // The top wall: the Ball never escapes above it.
-    if (next.ball.y - r < 0) {
-      next.ball.y = r;
-      next.ball.vy = -next.ball.vy;
-    }
-    // The side walls: the Ball never escapes through them.
-    if (next.ball.x - r < 0) {
-      next.ball.x = r;
-      next.ball.vx = -next.ball.vx;
-    } else if (next.ball.x + r > FIELD_WIDTH) {
-      next.ball.x = FIELD_WIDTH - r;
-      next.ball.vx = -next.ball.vx;
+
+    // Movement and walls, for every Ball in play: the slice is one physics
+    // pass applied to the whole Fan at once (ticket #7).
+    for (const ball of next.balls) {
+      ball.x += ball.vx * slowFactor * k;
+      ball.y += ball.vy * slowFactor * k;
+      // The top wall: the Ball never escapes above it.
+      if (ball.y - r < 0) {
+        ball.y = r;
+        ball.vy = -ball.vy;
+      }
+      // The side walls: the Ball never escapes through them.
+      if (ball.x - r < 0) {
+        ball.x = r;
+        ball.vx = -ball.vx;
+      } else if (ball.x + r > FIELD_WIDTH) {
+        ball.x = FIELD_WIDTH - r;
+        ball.vx = -ball.vx;
+      }
     }
 
-    // Ball–Brick collision: of every Brick the Ball overlaps, the nearest
+    // Ball–Brick collision, per Ball in play: of every Brick the Ball overlaps, the nearest
     // one (shallowest intrusion) is struck — one hit per slice. The Ball is
     // clamped out of the Brick, and its velocity is flipped only along the
     // axis it came in on, so a fast Ball never tunnels through (ticket #4).
-    let struck: Brick | undefined;
-    let struckAxis: "x" | "y" = "y";
-    let struckIntrusion = Infinity;
-    for (const brick of next.bricks) {
-      const left = brick.x;
-      const top = brick.y;
-      const right = brick.x + brick.width;
-      const bottom = brick.y + brick.height;
-      const overlapX = Math.min(right, next.ball.x + r) - Math.max(left, next.ball.x - r);
-      const overlapY = Math.min(bottom, next.ball.y + r) - Math.max(top, next.ball.y - r);
-      if (overlapX <= 0 || overlapY <= 0) continue;
-      const intrusion = overlapX + overlapY;
-      if (intrusion < struckIntrusion) {
-        struckIntrusion = intrusion;
-        struck = brick;
-        // Resolve along the axis of shallowest intrusion. A dead tie (the
-        // Ball's centre inside the Brick) goes with the moving axis.
-        if (overlapX < overlapY) struckAxis = "x";
-        else if (overlapY < overlapX) struckAxis = "y";
-        else struckAxis = Math.abs(next.ball.vx) >= Math.abs(next.ball.vy) ? "x" : "y";
+    // of every Brick the Ball overlaps, the nearest one (shallowest
+    // intrusion) is struck — one hit per Ball per slice. The Ball is clamped
+    // out of the Brick, and its velocity is flipped only along the axis it
+    // came in on, so a fast Ball never tunnels through (ticket #4). With a
+    // Fan in play, every Ball collides in the same slice (ticket #7).
+    for (const ball of next.balls) {
+      let struck: Brick | undefined;
+      let struckAxis: "x" | "y" = "y";
+      let struckIntrusion = Infinity;
+      for (const brick of next.bricks) {
+        const left = brick.x;
+        const top = brick.y;
+        const right = brick.x + brick.width;
+        const bottom = brick.y + brick.height;
+        const overlapX = Math.min(right, ball.x + r) - Math.max(left, ball.x - r);
+        const overlapY = Math.min(bottom, ball.y + r) - Math.max(top, ball.y - r);
+        if (overlapX <= 0 || overlapY <= 0) continue;
+        const intrusion = overlapX + overlapY;
+        if (intrusion < struckIntrusion) {
+          struckIntrusion = intrusion;
+          struck = brick;
+          // Resolve along the axis of shallowest intrusion. A dead tie (the
+          // Ball's centre inside the Brick) goes with the moving axis.
+          if (overlapX < overlapY) struckAxis = "x";
+          else if (overlapY < overlapX) struckAxis = "y";
+          else struckAxis = Math.abs(ball.vx) >= Math.abs(ball.vy) ? "x" : "y";
+        }
       }
-    }
-    if (struck) {
+      if (!struck) continue;
       const left = struck.x;
       const top = struck.y;
       const right = struck.x + struck.width;
       const bottom = struck.y + struck.height;
       if (struckAxis === "y") {
-        if (next.ball.y < top + struck.height / 2) {
-          next.ball.y = top - r;
-          if (next.ball.vy > 0) next.ball.vy = -next.ball.vy;
+        if (ball.y < top + struck.height / 2) {
+          ball.y = top - r;
+          if (ball.vy > 0) ball.vy = -ball.vy;
         } else {
-          next.ball.y = bottom + r;
-          if (next.ball.vy < 0) next.ball.vy = -next.ball.vy;
+          ball.y = bottom + r;
+          if (ball.vy < 0) ball.vy = -ball.vy;
         }
       } else {
-        if (next.ball.x < left + struck.width / 2) {
-          next.ball.x = left - r;
-          if (next.ball.vx > 0) next.ball.vx = -next.ball.vx;
+        if (ball.x < left + struck.width / 2) {
+          ball.x = left - r;
+          if (ball.vx > 0) ball.vx = -ball.vx;
         } else {
-          next.ball.x = right + r;
-          if (next.ball.vx < 0) next.ball.vx = -next.ball.vx;
+          ball.x = right + r;
+          if (ball.vx < 0) ball.vx = -ball.vx;
         }
       }
 
       // A hit is a hit: 10 points, a small speed-up, one hit of toughness less.
       next.score += BRICK_POINTS_PER_HIT;
       events.push({ kind: "brick-hit", x: left + struck.width / 2, y: top + struck.height / 2, row: struck.row });
-      const speed = Math.hypot(next.ball.vx, next.ball.vy);
+      const speed = Math.hypot(ball.vx, ball.vy);
       if (speed > 0) {
         const scale = (speed + BALL_HIT_SPEEDUP) / speed;
-        next.ball.vx *= scale;
-        next.ball.vy *= scale;
+        ball.vx *= scale;
+        ball.vy *= scale;
       }
 
       struck.toughness -= 1;
@@ -256,24 +270,26 @@ export function step(
       }
     }
 
-    // The Paddle: a falling Ball bounces off the Paddle's top. The hit
+    // The Paddle: each falling Ball bounces off the Paddle's top. The hit
     // offset from the Paddle's centre decides the rebound: dead centre is
     // straight up, the edges up to 45° from the vertical (spec #1).
-    if (next.ball.vy > 0) {
-      const halfW = next.paddle.width / 2;
-      const overPaddle = Math.abs(next.ball.x - next.paddle.x) <= halfW + r;
-      if (
-        overPaddle &&
-        next.ball.y + r >= paddleTop &&
-        next.ball.y - r <= PADDLE_BASELINE_Y
-      ) {
-        const offset = clamp((next.ball.x - next.paddle.x) / halfW, -1, 1);
-        const angle = offset * (Math.PI / 4);
-        const speed = Math.hypot(next.ball.vx, next.ball.vy);
-        next.ball.vx = Math.sin(angle) * speed;
-        next.ball.vy = -Math.cos(angle) * speed;
-        next.ball.y = paddleTop - r;
-        events.push({ kind: "paddle-hit" });
+    for (const ball of next.balls) {
+      if (ball.vy > 0) {
+        const halfW = next.paddle.width / 2;
+        const overPaddle = Math.abs(ball.x - next.paddle.x) <= halfW + r;
+        if (
+          overPaddle &&
+          ball.y + r >= paddleTop &&
+          ball.y - r <= PADDLE_BASELINE_Y
+        ) {
+          const offset = clamp((ball.x - next.paddle.x) / halfW, -1, 1);
+          const angle = offset * (Math.PI / 4);
+          const speed = Math.hypot(ball.vx, ball.vy);
+          ball.vx = Math.sin(angle) * speed;
+          ball.vy = -Math.cos(angle) * speed;
+          ball.y = paddleTop - r;
+          events.push({ kind: "paddle-hit" });
+        }
       }
     }
 
@@ -315,12 +331,14 @@ export function step(
     syncPaddleToEffects();
 
     // The speed cap is global: whatever the per-hit speed-ups accumulated,
-    // the Ball never flies faster than this (spec #1, ticket #4).
-    const ballSpeed = Math.hypot(next.ball.vx, next.ball.vy);
-    if (ballSpeed > BALL_MAX_SPEED) {
-      const scale = BALL_MAX_SPEED / ballSpeed;
-      next.ball.vx *= scale;
-      next.ball.vy *= scale;
+    // no Ball ever flies faster than this (spec #1, ticket #4).
+    for (const ball of next.balls) {
+      const ballSpeed = Math.hypot(ball.vx, ball.vy);
+      if (ballSpeed > BALL_MAX_SPEED) {
+        const scale = BALL_MAX_SPEED / ballSpeed;
+        ball.vx *= scale;
+        ball.vy *= scale;
+      }
     }
 
     // The last Brick shattered: the Level is cleared. The bonus is paid, the
@@ -330,20 +348,23 @@ export function step(
       next.score += LEVEL_CLEAR_BONUS;
       events.push({ kind: "level-cleared", level: next.level });
       next.paddle.x = FIELD_WIDTH / 2;
-      next.ball = attachBallToPaddle(next.paddle);
+      next.balls = [attachBallToPaddle(next.paddle)];
       next.interstitialMs = INTERSTITIAL_MS;
       changeState("interstitial");
     }
 
-    // Out the bottom: the last Ball in play has fallen, and a Life is lost.
-    // With the Paddle re-centred and the Ball reset to base speed, the Run
-    // returns to the next Serve — or ends if no Lives remain (ticket #3).
-    if (next.ball.y - r > FIELD_HEIGHT) {
+    // Out the bottom: a fallen Ball leaves play. A Life is lost only when the
+    // last Ball in play falls — a single dropped Ball costs nothing while its
+    // Fan survives (spec #1, ticket #7). With the Paddle re-centred and the
+    // Serve reset, the Run returns to the next Serve — or ends if no Lives
+    // remain (ticket #3).
+    next.balls = next.balls.filter((ball) => ball.y - r <= FIELD_HEIGHT);
+    if (next.state === "playing" && next.balls.length === 0) {
       events.push({ kind: "life-lost" });
       next.lives -= 1;
       if (next.lives > 0) {
         next.paddle.x = FIELD_WIDTH / 2;
-        next.ball = attachBallToPaddle(next.paddle);
+        next.balls = [attachBallToPaddle(next.paddle)];
         changeState("serving");
       } else {
         changeState("game-over");
@@ -365,7 +386,7 @@ export function step(
         next.level += 1;
         next.bricks = buildLevel(next.level);
         next.paddle.x = FIELD_WIDTH / 2;
-        next.ball = attachBallToPaddle(next.paddle);
+        next.balls = [attachBallToPaddle(next.paddle)];
         next.interstitialMs = 0;
         changeState("serving");
       } else {
