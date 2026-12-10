@@ -1,6 +1,5 @@
 import type { Brick, EffectKind, PowerUp, State, World } from "./world";
 import { attachBallToPaddle, drawRng, effectDurationMs } from "./world";
-import type { TimedEffectKind } from "./world";
 import {
   FIELD_WIDTH,
   FIELD_HEIGHT,
@@ -343,11 +342,10 @@ export function step(
         }
         continue;
       }
-      const kind = p.kind as TimedEffectKind;
-      const durationMs = effectDurationMs(kind);
-      const active = next.effects.find((e) => e.kind === kind);
+      const durationMs = effectDurationMs(p.kind);
+      const active = next.effects.find((e) => e.kind === p.kind);
       if (active) active.msLeft = durationMs; // refresh, not stack
-      else next.effects.push({ kind, msLeft: durationMs });
+      else next.effects.push({ kind: p.kind, msLeft: durationMs });
     }
     syncPaddleToEffects();
 
