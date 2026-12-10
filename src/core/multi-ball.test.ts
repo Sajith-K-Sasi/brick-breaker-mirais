@@ -3,6 +3,8 @@ import { createWorld, type EffectKind, type World } from "./world";
 import { step } from "./step";
 import {
   BALL_BASE_SPEED,
+  BALL_RADIUS,
+  FIELD_HEIGHT,
   PADDLE_BASELINE_Y,
   PADDLE_HEIGHT,
   POWERUP_DROP_CHANCE,
@@ -19,15 +21,56 @@ const DT = 1000 / 60;
 const PADDLE_TOP = PADDLE_BASELINE_Y - PADDLE_HEIGHT;
 
 // A served world in the playing State with the Ball flying straight up at
-// base speed in open space, and a multi-ball Power-up resting on the
-// Paddle's top, about to be caught.
-function fanSetup(seed = 42): World {
+// base speed in open space.
+function playingWorld(seed = 42): World {
   const started = step(createWorld(seed), [{ kind: "start" }], DT).world;
   const world = step(started, [{ kind: "serve" }], DT).world;
   world.balls = [{ x: 400, y: 450, vx: 0, vy: -BALL_BASE_SPEED }];
+  return world;
+}
+
+// The playing world plus a multi-ball Power-up resting on the Paddle's top,
+// about to be caught.
+function fanSetup(seed = 42): World {
+  const world = playingWorld(seed);
   world.powerUps = [{ kind: "multi-ball", x: world.paddle.x, y: PADDLE_TOP - POWERUP_RADIUS, vy: 0 }];
   return world;
 }
+
+describe("simultaneous multi-ball collision", () => {
+  test("two Balls strike two Bricks in the same slice — both hits land and both pay", () => {
+    const world = playingWorld();
+    const [a, b] = world.bricks; // front row, different columns
+    world.balls = [
+      { x: a.x + a.width / 2, y: a.y - BALL_RADIUS - 1, vx: 0, vy: BALL_BASE_SPEED },
+      { x: b.x + b.width / 2, y: b.y - BALL_RADIUS - 1, vx: 0, vy: BALL_BASE_SPEED },
+    ];
+    const result = step(world, [], DT);
+    expect(result.events.filter((e) => e.kind === "brick-hit")).toHaveLength(2);
+    expect(result.events.filter((e) => e.kind === "brick-shattered")).toHaveLength(2);
+    expect(result.world.score).toBe(20);
+    expect(result.world.bricks).toHaveLength(world.bricks.length - 2);
+    // Both Balls rebounded: rising again off their Bricks.
+    for (const ball of result.world.balls) expect(ball.vy).toBeLessThan(0);
+  });
+
+  test("a Ball bouncing off the side wall in the same slice leaves its sibling untouched", () => {
+    const world = playingWorld();
+    world.balls = [
+      { x: BALL_RADIUS + 1, y: 450, vx: -BALL_BASE_SPEED, vy: 0 }, // 2px from the left wall
+      { x: 400, y: 450, vx: 0, vy: -BALL_BASE_SPEED },
+    ];
+    const result = step(world, [], DT);
+    // The wall-bound Ball flipped, clamped inside the Field.
+    expect(result.world.balls[0].x).toBe(BALL_RADIUS);
+    expect(result.world.balls[0].vx).toBeGreaterThan(0);
+    expect(result.world.balls[0].vy).toBe(0);
+    // The sibling flew on untouched.
+    expect(result.world.balls[1].x).toBe(400);
+    expect(result.world.balls[1].y).toBeCloseTo(450 - BALL_BASE_SPEED * (DT / 1000), 6);
+    expect(result.world.balls[1].vy).toBe(-BALL_BASE_SPEED);
+  });
+});
 
 describe("the multi-ball drop", () => {
   // Two Bricks keep the Level in play while the front one shatters.
