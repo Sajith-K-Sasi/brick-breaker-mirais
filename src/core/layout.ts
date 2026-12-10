@@ -47,7 +47,7 @@ export const INTERSTITIAL_MS = 2000;
 export const LIVES_PER_RUN = 3;
 
 // The Ball's base speed on a Level: the Level one base plus the ramp for each
-// Level played before it. Pure, so the Serve and the tests read the same number.
+// Level before it. Pure, so the Serve and the tests read the same number.
 export function baseBallSpeed(level: number): number {
-  return BALL_BASE_SPEED + Math.max(0, level - 1) * BALL_SPEED_PER_LEVEL;
+  return BALL_BASE_SPEED + (level - 1) * BALL_SPEED_PER_LEVEL;
 }

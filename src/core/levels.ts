@@ -26,14 +26,18 @@ function brick(row: number, col: number, toughness: number): Brick {
   };
 }
 
-// First Contact: eight full rows of Standard Bricks, one colour per row.
-function firstContact(): Brick[] {
+// A full grid of Bricks, `rows` deep and GRID_COLS wide: toughnessAt decides
+// every cell. Layouts that fill the grid describe only the rule.
+function grid(rows: number, toughnessAt: (row: number, col: number) => number): Brick[] {
   const bricks: Brick[] = [];
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < GRID_COLS; col++) bricks.push(brick(row, col, 1));
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < GRID_COLS; col++) bricks.push(brick(row, col, toughnessAt(row, col)));
   }
   return bricks;
 }
+
+// First Contact: eight full rows of Standard Bricks, one colour per row.
+const firstContact = () => grid(8, () => 1);
 
 // The Wedge: a pyramid from 4 bricks wide (top) to 12 (bottom). The 3 middle
 // bricks of the bottom row are 2-hit Tough Bricks.
@@ -53,15 +57,7 @@ function theWedge(): Brick[] {
 
 // Checker: eight full rows in a checkerboard of Standard and 2-hit Tough
 // Bricks — the Brick at (row, col) is Tough when row + col is even.
-function checker(): Brick[] {
-  const bricks: Brick[] = [];
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < GRID_COLS; col++) {
-      bricks.push(brick(row, col, (row + col) % 2 === 0 ? 2 : 1));
-    }
-  }
-  return bricks;
-}
+const checker = () => grid(8, (row, col) => ((row + col) % 2 === 0 ? 2 : 1));
 
 // The Keep: eight full rows. A 2-hit Tough Brick border frames the grid, a
 // 3x3 block of 3-hit Tough Bricks sits at its centre, Standard Bricks fill
@@ -71,34 +67,25 @@ function checker(): Brick[] {
 // columns 5 and 6, and 8 rows straddle rows 3 and 4. The core is placed by
 // the same rule for both axes — the largest start that keeps three cells
 // inside the grid, i.e. floor((size - 3) / 2) — giving rows 2-4, columns 4-6.
-function theKeep(): Brick[] {
-  const CORE_ROWS = 2;
-  const CORE_COLS = 4;
-  const bricks: Brick[] = [];
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < GRID_COLS; col++) {
-      const border = row === 0 || row === 7 || col === 0 || col === GRID_COLS - 1;
-      const core =
-        row >= CORE_ROWS &&
-        row < CORE_ROWS + 3 &&
-        col >= CORE_COLS &&
-        col < CORE_COLS + 3;
-      bricks.push(brick(row, col, core ? 3 : border ? 2 : 1));
-    }
-  }
-  return bricks;
-}
+const CORE_SIZE = 3;
+const coreStart = (size: number) => Math.floor((size - CORE_SIZE) / 2);
+const CORE_ROW = coreStart(8);
+const CORE_COL = coreStart(GRID_COLS);
+
+const theKeep = () =>
+  grid(8, (row, col) => {
+    const border = row === 0 || row === 7 || col === 0 || col === GRID_COLS - 1;
+    const core =
+      row >= CORE_ROW &&
+      row < CORE_ROW + CORE_SIZE &&
+      col >= CORE_COL &&
+      col < CORE_COL + CORE_SIZE;
+    return core ? 3 : border ? 2 : 1;
+  });
 
 // Gauntlet: ten full rows — the top two rows take three hits, the next four
 // take two, the bottom four are Standard.
-function gauntlet(): Brick[] {
-  const bricks: Brick[] = [];
-  for (let row = 0; row < GRID_ROWS; row++) {
-    const toughness = row < 2 ? 3 : row < 6 ? 2 : 1;
-    for (let col = 0; col < GRID_COLS; col++) bricks.push(brick(row, col, toughness));
-  }
-  return bricks;
-}
+const gauntlet = () => grid(GRID_ROWS, (row) => (row < 2 ? 3 : row < 6 ? 2 : 1));
 
 // Every available Level, in play order.
 const LAYOUTS: Array<() => Brick[]> = [
