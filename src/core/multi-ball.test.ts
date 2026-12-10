@@ -37,6 +37,54 @@ function fanSetup(seed = 42): World {
   return world;
 }
 
+describe("the Life edge case", () => {
+  test("one of three Balls dropped costs nothing — the run keeps playing", () => {
+    const world = playingWorld();
+    world.lives = 3;
+    world.balls = [
+      { x: 200, y: FIELD_HEIGHT + 20, vx: 0, vy: BALL_BASE_SPEED }, // out the bottom
+      { x: 400, y: 450, vx: 0, vy: -BALL_BASE_SPEED },
+      { x: 600, y: 350, vx: 60, vy: 0 }, // open space, clear of the grid
+    ];
+    const scoreBefore = world.score;
+    const result = step(world, [], DT);
+    expect(result.events.find((e) => e.kind === "life-lost")).toBeUndefined();
+    expect(result.world.lives).toBe(3);
+    expect(result.world.state).toBe("playing");
+    expect(result.world.score).toBe(scoreBefore);
+    // The fallen Ball is gone; its siblings carry on.
+    expect(result.world.balls).toHaveLength(2);
+    expect(result.world.balls[0].x).toBe(400);
+    expect(result.world.balls[1].x).toBeCloseTo(600 + 60 * (DT / 1000), 6); // carried on
+  });
+
+  test("the last Ball dropped loses a Life and returns the Run to the Serve", () => {
+    const world = playingWorld();
+    world.lives = 2;
+    world.balls = [{ x: 400, y: FIELD_HEIGHT + 20, vx: 0, vy: BALL_BASE_SPEED }];
+    const result = step(world, [], DT);
+    expect(result.events.find((e) => e.kind === "life-lost")?.kind).toBe("life-lost");
+    expect(result.world.lives).toBe(1);
+    expect(result.world.state).toBe("serving");
+    // The Serve is fresh: the Paddle re-centred, the Ball waiting on it.
+    expect(result.world.paddle.x).toBe(400);
+    const ball = result.world.balls[0];
+    expect(ball.vx).toBe(0);
+    expect(ball.vy).toBe(0);
+    expect(ball.x).toBe(world.paddle.x);
+  });
+
+  test("losing the last Life ends the Run in game over", () => {
+    const world = playingWorld();
+    world.lives = 1;
+    world.balls = [{ x: 400, y: FIELD_HEIGHT + 20, vx: 0, vy: BALL_BASE_SPEED }];
+    const result = step(world, [], DT);
+    expect(result.world.lives).toBe(0);
+    expect(result.world.state).toBe("game-over");
+    expect(result.events.some((e) => e.kind === "game-over")).toBe(true);
+  });
+});
+
 describe("simultaneous multi-ball collision", () => {
   test("two Balls strike two Bricks in the same slice — both hits land and both pay", () => {
     const world = playingWorld();
@@ -69,6 +117,21 @@ describe("simultaneous multi-ball collision", () => {
     expect(result.world.balls[1].x).toBe(400);
     expect(result.world.balls[1].y).toBeCloseTo(450 - BALL_BASE_SPEED * (DT / 1000), 6);
     expect(result.world.balls[1].vy).toBe(-BALL_BASE_SPEED);
+  });
+});
+
+describe("multi-ball and timed Effects", () => {
+  test("slow-ball slows every Ball in the Fan, not just one", () => {
+    const world = playingWorld();
+    world.effects = [{ kind: "slow-ball", msLeft: 10_000 }];
+    world.balls = [
+      { x: 200, y: 450, vx: 100, vy: 0 },
+      { x: 400, y: 450, vx: 0, vy: -100 },
+    ];
+    const k = DT / 1000;
+    const after = step(world, [], DT).world.balls;
+    expect(after[0].x).toBeCloseTo(200 + 100 * 0.7 * k, 6);
+    expect(after[1].y).toBeCloseTo(450 - 100 * 0.7 * k, 6);
   });
 });
 
