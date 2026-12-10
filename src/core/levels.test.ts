@@ -53,10 +53,10 @@ describe("the five Levels", () => {
     expect(coreCols.length).toBe(3);
     expect(coreRows).toEqual([coreRows[0], coreRows[0] + 1, coreRows[0] + 2]);
     expect(coreCols).toEqual([coreCols[0], coreCols[0] + 1, coreCols[0] + 2]);
-    // The documented placement rule: floor((size - 3) / 2) on both axes, so
-    // rows 2-4 and columns 4-6 of the 8x12 grid.
-    expect(coreRows).toEqual([2, 3, 4]);
-    expect(coreCols).toEqual([4, 5, 6]);
+    // The documented placement rule: ceil((size - 3) / 2) on both axes, so
+    // rows 3-5 and columns 5-7 of the 8x12 grid.
+    expect(coreRows).toEqual([3, 4, 5]);
+    expect(coreCols).toEqual([5, 6, 7]);
     // The block is solid and never breaks into the border.
     for (let r = coreRows[0]; r <= coreRows[0] + 2; r++)
       for (let c = coreCols[0]; c <= coreCols[0] + 2; c++)

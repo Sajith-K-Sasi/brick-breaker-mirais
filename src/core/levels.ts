@@ -65,10 +65,10 @@ const checker = () => grid(8, (row, col) => ((row + col) % 2 === 0 ? 2 : 1));
 //
 // An even grid has no exact centre: 12 columns straddle the line between
 // columns 5 and 6, and 8 rows straddle rows 3 and 4. The core is placed by
-// the same rule for both axes — the largest start that keeps three cells
-// inside the grid, i.e. floor((size - 3) / 2) — giving rows 2-4, columns 4-6.
+// the same rule for both axes — the smallest start at or past the centre
+// line, i.e. ceil((size - 3) / 2) — giving rows 3-5, columns 5-7.
 const CORE_SIZE = 3;
-const coreStart = (size: number) => Math.floor((size - CORE_SIZE) / 2);
+const coreStart = (size: number) => Math.ceil((size - CORE_SIZE) / 2);
 const CORE_ROW = coreStart(8);
 const CORE_COL = coreStart(GRID_COLS);
 
