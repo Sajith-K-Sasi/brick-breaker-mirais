@@ -351,6 +351,17 @@ function spawnFromEvents(event: GameEvent) {
   if (event.kind === "brick-shattered") spawnShatter(event.x, event.y, event.row);
 }
 
+// Dev-only debug hook for scripted UI play: lets a test harness read the
+// live World and inject one. Guarded so production builds ship without it.
+if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) {
+  (window as unknown as { __mirai?: { get(): World; set(w: World): void } }).__mirai = {
+    get: () => world,
+    set: (w: World) => {
+      world = w;
+    },
+  };
+}
+
 // -- the loop: fixed-timestep core, 60 Hz, on any display rate --
 function frame(now: number) {
   accumulatorMs += now - lastFrame;
