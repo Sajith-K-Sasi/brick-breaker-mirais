@@ -115,7 +115,7 @@ describe("Ball–Brick collision", () => {
     world.balls[0].x = brick.x + brick.width / 2;
     world.balls[0].y = brick.y - BALL_RADIUS - 1; // one px from contact, falling
     world.balls[0].vx = 0;
-    world.balls[0].vy = BALL_MAX_SPEED; // the fastest the game can fly: 3.33 px per slice
+    world.balls[0].vy = BALL_MAX_SPEED; // the fastest the game can fly: 7 px per slice
     const result = step(world, [], DT);
     expect(result.events).toContainEqual({ kind: "brick-hit", x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, row: 0 });
     // It bounced back up, clamped out of the Brick — it never passed through.
