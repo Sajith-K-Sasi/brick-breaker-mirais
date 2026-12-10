@@ -5,6 +5,7 @@
 
 import { createWorld, effectDurationMs, type World, type Brick, type EffectKind } from "./core/world";
 import { step, type Command, type GameEvent } from "./core/step";
+import { createAudioLayer } from "./audio";
 import { LEVEL_COUNT } from "./core/levels";
 import {
   FIELD_WIDTH,
@@ -38,10 +39,14 @@ try {
 } catch {
   best = 0;
 }
+// Did the finished Run beat the Best score that stood before it? Drives the
+// "new best" callout on the game-over screen (spec #1, ticket #8).
+let newBest = false;
 // Idempotent: once the Best is recorded, the score can no longer beat it.
 const recordBest = (score: number) => {
   if (score > best) {
     best = score;
+    newBest = true;
     try {
       localStorage.setItem(BEST_KEY, String(best));
     } catch {
@@ -49,6 +54,10 @@ const recordBest = (score: number) => {
     }
   }
 };
+
+// Audio: a thin event-consuming layer below the seam, muted-or-not per the
+// persisted preference (spec #1, ticket #8).
+const audio = createAudioLayer();
 
 // -- letterboxing: fit the 4:3 field into the window, centred --
 function fitToWindow() {
@@ -77,15 +86,19 @@ let pointerX: number | null = null;
 // serving, a new Run from game over. The core still accepts or rejects
 // whatever arrives.
 function tap() {
+  audio.unlock();
   if (world.state === "title")
     world = step(world, [{ kind: "start" }], DT_MS).world;
   else if (world.state === "serving")
     world = step(world, [{ kind: "serve" }], DT_MS).world;
-  else if (world.state === "game-over" || world.state === "victory")
+  else if (world.state === "game-over" || world.state === "victory") {
+    newBest = false;
     world = step(world, [{ kind: "new-run" }], DT_MS).world;
+  }
 }
 
 window.addEventListener("keydown", (e) => {
+  if (e.key === "m" || e.key === "M") audio.toggleMute();
   if (e.key === "ArrowLeft") keys.left = true;
   if (e.key === "ArrowRight") keys.right = true;
   if (e.key === " ") tap();
@@ -330,10 +343,16 @@ function draw(w: World) {
     ctx.fillText("game over", FIELD_WIDTH / 2, 250);
     ctx.font = "400 24px system-ui, sans-serif";
     ctx.fillText(`final score ${w.score}`, FIELD_WIDTH / 2, 300);
+    if (newBest) {
+      // A Run that beat the previous Best gets its own callout (ticket #8).
+      ctx.fillStyle = ACCENT;
+      ctx.font = "700 26px system-ui, sans-serif";
+      ctx.fillText("new best!", FIELD_WIDTH / 2, 330);
+    }
     ctx.fillStyle = MUTED;
     ctx.font = "400 20px system-ui, sans-serif";
-    ctx.fillText(`best ${best}`, FIELD_WIDTH / 2, 335);
-    ctx.fillText("click or press space for a new run", FIELD_WIDTH / 2, 380);
+    ctx.fillText(`best ${best}`, FIELD_WIDTH / 2, 360);
+    ctx.fillText("click or press space for a new run", FIELD_WIDTH / 2, 395);
   }
   ctx.textAlign = "left";
 }
@@ -381,7 +400,10 @@ function frame(now: number) {
       }
     }
     const result = step(world, commands, DT_MS);
-    for (const event of result.events) spawnFromEvents(event);
+    for (const event of result.events) {
+      spawnFromEvents(event);
+      audio.handleEvent(event);
+    }
     world = result.world;
     accumulatorMs -= DT_MS;
   }
