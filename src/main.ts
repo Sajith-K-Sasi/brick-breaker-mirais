@@ -97,8 +97,13 @@ function tap() {
   }
 }
 
+// Pause: P or Esc queues one toggle for the next slice; the core decides
+// whether it lands (ticket #9).
+let pauseQueued = false;
+
 window.addEventListener("keydown", (e) => {
   if (e.key === "m" || e.key === "M") audio.toggleMute();
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") pauseQueued = true;
   if (e.key === "ArrowLeft") keys.left = true;
   if (e.key === "ArrowRight") keys.right = true;
   if (e.key === " ") tap();
@@ -326,6 +331,14 @@ function draw(w: World) {
       FIELD_WIDTH / 2,
       300
     );
+  } else if (w.state === "paused") {
+    // The dimmed overlay: the frozen Field under the shade, and the one
+    // line the player needs (ticket #9, spec story 32).
+    ctx.fillStyle = "rgba(20,22,31,0.72)";
+    ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+    ctx.fillStyle = LIGHT;
+    ctx.font = "700 36px system-ui, sans-serif";
+    ctx.fillText("Paused — press P to resume", FIELD_WIDTH / 2, 300);
   } else if (w.state === "victory") {
     ctx.fillStyle = LIGHT;
     ctx.font = "700 56px system-ui, sans-serif";
@@ -365,9 +378,19 @@ const EFFECT_VISUALS: Record<EffectKind, { color: string; letter: string }> = {
   "multi-ball": { color: "#f5d90a", letter: "M" },
 };
 
-// Juice is host-side: shatters burst particles where the Brick stood.
+// Juice is host-side: shatters burst particles where the Brick stood, and a
+// big hit shakes the screen (ticket #9, spec story 14).
+const SHAKE_MS = 180; // the shake decays to rest over this long
+const SHAKE_AMP = 4; // px — subtle, never disorienting
+let shakeMs = 0;
+function shakeImpulse() {
+  shakeMs = SHAKE_MS;
+}
 function spawnFromEvents(event: GameEvent) {
-  if (event.kind === "brick-shattered") spawnShatter(event.x, event.y, event.row);
+  if (event.kind === "brick-shattered") {
+    spawnShatter(event.x, event.y, event.row);
+    if (event.maxToughness === 3) shakeImpulse(); // a 3-hit Brick is a big hit
+  }
 }
 
 // Dev-only debug hook for scripted UI play: lets a test harness read the
@@ -383,7 +406,8 @@ if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) {
 
 // -- the loop: fixed-timestep core, 60 Hz, on any display rate --
 function frame(now: number) {
-  accumulatorMs += now - lastFrame;
+  const frameMs = now - lastFrame;
+  accumulatorMs += frameMs;
   lastFrame = now;
   // A backgrounded tab can accumulate minutes of wall time; catch up at most
   // five slices, no burst.
@@ -391,6 +415,10 @@ function frame(now: number) {
 
   while (accumulatorMs >= DT_MS) {
     const commands: Command[] = [];
+    if (pauseQueued) {
+      commands.push({ kind: "pause" });
+      pauseQueued = false;
+    }
     if (world.state === "serving" || world.state === "playing") {
       if (keys.left) commands.push({ kind: "paddle-move", dx: -PADDLE_SPEED * (DT_MS / 1000) });
       if (keys.right) commands.push({ kind: "paddle-move", dx: PADDLE_SPEED * (DT_MS / 1000) });
@@ -411,7 +439,26 @@ function frame(now: number) {
   if (world.state === "game-over" || world.state === "victory") recordBest(world.score);
   // Particles drift at one fixed slice per frame — juice, not physics.
   updateParticles(DT_MS);
+
+  // Screen shake: an impulse decays over SHAKE_MS; a Fan in play adds a
+  // constant, subtle jitter (ticket #9). Host-side juice: the Field and the
+  // core never see it.
+  let sx = 0;
+  let sy = 0;
+  if (shakeMs > 0) {
+    const falloff = shakeMs / SHAKE_MS;
+    sx = (Math.random() * 2 - 1) * SHAKE_AMP * falloff;
+    sy = (Math.random() * 2 - 1) * SHAKE_AMP * falloff;
+    shakeMs = Math.max(0, shakeMs - frameMs);
+  }
+  if (world.state === "playing" && world.balls.length >= 2) {
+    sx += (Math.random() * 2 - 1) * 1.2;
+    sy += (Math.random() * 2 - 1) * 1.2;
+  }
+  ctx.save();
+  ctx.translate(sx, sy);
   draw(world);
+  ctx.restore();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
