@@ -267,7 +267,9 @@ export function step(
         if (drop.value < POWERUP_DROP_CHANCE) {
           const kindDraw = drawRng(next.rng);
           next.rng = { state: kindDraw.state };
-          const kind: EffectKind = kindDraw.value < 0.5 ? "wide-paddle" : "slow-ball";
+          // Three kinds share the pool in equal thirds (ticket #7).
+          const kind: EffectKind =
+            kindDraw.value < 1 / 3 ? "wide-paddle" : kindDraw.value < 2 / 3 ? "slow-ball" : "multi-ball";
           next.powerUps.push({ kind, x: centreX, y: centreY, vy: 0 });
           events.push({ kind: "power-up-dropped", x: centreX, y: centreY, powerUpKind: kind });
         }
