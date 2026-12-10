@@ -197,6 +197,14 @@ function drawParticles() {
   ctx.globalAlpha = 1;
 }
 
+// The composed screens — Title, Paused, Victory, Game over — each dim the
+// Field so their text never fights the Brick grid (ticket #17). One shade,
+// one place.
+function dimField(alpha = 0.55) {
+  ctx.fillStyle = `rgba(20,22,31,${alpha})`;
+  ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+}
+
 function draw(w: World) {
   // Field background.
   ctx.fillStyle = "#14161f";
@@ -302,9 +310,11 @@ function draw(w: World) {
   }
 
   // State overlays — the Title, the Serve hint, and the Game Over lines
-  // are painted host-side; the core only knows the state.
+  // are painted host-side; the core only knows the state. Every composed
+  // screen dims the Field first, through one shared helper (ticket #17).
   ctx.textAlign = "center";
   if (w.state === "title") {
+    dimField();
     ctx.fillStyle = LIGHT;
     ctx.font = "700 48px system-ui, sans-serif";
     ctx.fillText("MIRAI Brick Breaker", FIELD_WIDTH / 2, 220);
@@ -332,14 +342,14 @@ function draw(w: World) {
       300
     );
   } else if (w.state === "paused") {
-    // The dimmed overlay: the frozen Field under the shade, and the one
-    // line the player needs (ticket #9, spec story 32).
-    ctx.fillStyle = "rgba(20,22,31,0.72)";
-    ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+    // The frozen Field under the shade, and the one line the player needs
+    // (ticket #9, spec story 32).
+    dimField(0.72);
     ctx.fillStyle = LIGHT;
     ctx.font = "700 36px system-ui, sans-serif";
     ctx.fillText("Paused — press P to resume", FIELD_WIDTH / 2, 300);
   } else if (w.state === "victory") {
+    dimField();
     ctx.fillStyle = LIGHT;
     ctx.font = "700 56px system-ui, sans-serif";
     ctx.fillText("victory!", FIELD_WIDTH / 2, 240);
@@ -351,6 +361,7 @@ function draw(w: World) {
     ctx.fillStyle = LIGHT;
     ctx.fillText("click or press space for a new run", FIELD_WIDTH / 2, 380);
   } else if (w.state === "game-over") {
+    dimField();
     ctx.fillStyle = LIGHT;
     ctx.font = "700 56px system-ui, sans-serif";
     ctx.fillText("game over", FIELD_WIDTH / 2, 250);
