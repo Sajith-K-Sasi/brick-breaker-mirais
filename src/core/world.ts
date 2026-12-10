@@ -76,6 +76,9 @@ export interface Effect {
 
 export interface World {
   state: State;
+  // Where the Run returns to when a pause lifts (ticket #9). Only ever
+  // "serving" or "playing"; null in every other State.
+  pausedFrom: State | null;
   rng: Rng;
   paddle: Paddle;
   // Every Ball in play. A Serve carries exactly one; a Multi-ball makes it a
@@ -124,6 +127,7 @@ export function createWorld(seed: number): World {
   const paddle: Paddle = { x: FIELD_WIDTH / 2, width: PADDLE_WIDTH };
   return {
     state: "title",
+    pausedFrom: null,
     rng: createRng(seed),
     paddle,
     balls: [attachBallToPaddle(paddle)],
