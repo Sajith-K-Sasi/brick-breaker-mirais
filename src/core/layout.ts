@@ -46,6 +46,20 @@ export const INTERSTITIAL_MS = 2000;
 
 export const LIVES_PER_RUN = 3;
 
+// Power-ups (spec #1, ticket #6): roughly 15% of shattering Bricks drop one,
+// seeded and reproducible. Drops fall under gravity, are caught by the
+// Paddle, and pay a bonus on the catch.
+export const POWERUP_DROP_CHANCE = 0.15;
+export const POWERUP_GRAVITY = 300; // px/s² downward acceleration
+export const POWERUP_RADIUS = 8; // half-size; the same extent the catch tests
+export const POWERUP_CATCH_POINTS = 50;
+
+// Timed Effects last about ten seconds each (spec #1).
+export const WIDE_PADDLE_MS = 10_000;
+export const WIDE_PADDLE_WIDTH = 120; // 1.5x the base Paddle
+export const SLOW_BALL_MS = 10_000;
+export const SLOW_BALL_FACTOR = 0.7; // 70% of full speed while active
+
 // The Ball's base speed on a Level: the Level one base plus the ramp for each
 // Level before it. Pure, so the Serve and the tests read the same number.
 export function baseBallSpeed(level: number): number {

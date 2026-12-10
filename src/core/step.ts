@@ -1,5 +1,5 @@
-import type { Brick, State, World } from "./world";
-import { attachBallToPaddle, drawRng } from "./world";
+import type { Brick, EffectKind, PowerUp, State, World } from "./world";
+import { attachBallToPaddle, drawRng, effectDurationMs } from "./world";
 import {
   FIELD_WIDTH,
   FIELD_HEIGHT,
@@ -14,6 +14,12 @@ import {
   LEVEL_CLEAR_BONUS,
   INTERSTITIAL_MS,
   LIVES_PER_RUN,
+  POWERUP_DROP_CHANCE,
+  POWERUP_GRAVITY,
+  POWERUP_RADIUS,
+  POWERUP_CATCH_POINTS,
+  WIDE_PADDLE_WIDTH,
+  SLOW_BALL_FACTOR,
 } from "./layout";
 import { buildLevel, LEVEL_COUNT } from "./levels";
 
@@ -29,6 +35,8 @@ export type GameEvent =
   | { kind: "paddle-hit" }
   | { kind: "brick-hit"; x: number; y: number; row: number }
   | { kind: "brick-shattered"; x: number; y: number; row: number }
+  | { kind: "power-up-dropped"; x: number; y: number; powerUpKind: EffectKind }
+  | { kind: "power-up-caught"; x: number; y: number; powerUpKind: EffectKind }
   | { kind: "level-cleared"; level: number }
   | { kind: "victory" }
   | { kind: "life-lost" }
@@ -58,6 +66,8 @@ export function step(
     // Bricks are copied too: a hit lowers toughness, and the previous World
     // must stay untouched (purity of the seam).
     bricks: world.bricks.map((b) => ({ ...b })),
+    powerUps: world.powerUps.map((p) => ({ ...p })),
+    effects: world.effects.map((e) => ({ ...e })),
   };
   const events: GameEvent[] = [];
 
@@ -67,6 +77,15 @@ export function step(
   // within this slice enters the Interstitial now; its clock must not tick on
   // the same slice it started.
   const wasInterstitial = next.state === "interstitial";
+
+  // The Paddle's width follows the active wide-paddle Effect (ticket #6):
+  // a catch widens it in the same slice, an expiry narrows it back, and the
+  // centre never leaves the Field whatever the width says.
+  const syncPaddleToEffects = () => {
+    const wide = next.effects.some((e) => e.kind === "wide-paddle");
+    next.paddle.width = wide ? WIDE_PADDLE_WIDTH : PADDLE_WIDTH;
+    next.paddle.x = clamp(next.paddle.x, next.paddle.width / 2, FIELD_WIDTH - next.paddle.width / 2);
+  };
 
   // The Paddle's centre never leaves the Field, whatever the command says.
   const movePaddle = (dx: number) => {
@@ -126,6 +145,8 @@ export function step(
       next.score = 0;
       next.level = 1;
       next.interstitialMs = 0;
+      next.powerUps = [];
+      next.effects = [];
       changeState("serving");
     }
   }
@@ -133,8 +154,13 @@ export function step(
   // The fixed time slice advances the Ball while playing.
   if (next.state === "playing") {
     const k = dtMs / 1000;
-    next.ball.x += next.ball.vx * k;
-    next.ball.y += next.ball.vy * k;
+    const paddleTop = PADDLE_BASELINE_Y - PADDLE_HEIGHT;
+    // The slow-ball Effect moves the Ball at 70% of full speed (ticket #6):
+    // the Factor rides the movement, so the Ball's own velocity — per-hit
+    // speed-ups and the global cap — is never mutated.
+    const slowFactor = next.effects.some((e) => e.kind === "slow-ball") ? SLOW_BALL_FACTOR : 1;
+    next.ball.x += next.ball.vx * slowFactor * k;
+    next.ball.y += next.ball.vy * slowFactor * k;
 
     const r = BALL_RADIUS;
     // The top wall: the Ball never escapes above it.
@@ -212,8 +238,21 @@ export function step(
 
       struck.toughness -= 1;
       if (struck.toughness === 0) {
+        const centreX = left + struck.width / 2;
+        const centreY = top + struck.height / 2;
         next.bricks = next.bricks.filter((b) => b !== struck);
-        events.push({ kind: "brick-shattered", x: left + struck.width / 2, y: top + struck.height / 2, row: struck.row });
+        events.push({ kind: "brick-shattered", x: centreX, y: centreY, row: struck.row });
+        // The seeded roll decides the drop: first the chance that this Brick
+        // drops at all (~15%), then the kind (ticket #6).
+        const drop = drawRng(next.rng);
+        next.rng = { state: drop.state };
+        if (drop.value < POWERUP_DROP_CHANCE) {
+          const kindDraw = drawRng(next.rng);
+          next.rng = { state: kindDraw.state };
+          const kind: EffectKind = kindDraw.value < 0.5 ? "wide-paddle" : "slow-ball";
+          next.powerUps.push({ kind, x: centreX, y: centreY, vy: 0 });
+          events.push({ kind: "power-up-dropped", x: centreX, y: centreY, powerUpKind: kind });
+        }
       }
     }
 
@@ -221,7 +260,6 @@ export function step(
     // offset from the Paddle's centre decides the rebound: dead centre is
     // straight up, the edges up to 45° from the vertical (spec #1).
     if (next.ball.vy > 0) {
-      const paddleTop = PADDLE_BASELINE_Y - PADDLE_HEIGHT;
       const halfW = next.paddle.width / 2;
       const overPaddle = Math.abs(next.ball.x - next.paddle.x) <= halfW + r;
       if (
@@ -238,6 +276,43 @@ export function step(
         events.push({ kind: "paddle-hit" });
       }
     }
+
+    // Power-ups in flight fall under gravity from rest (ticket #6).
+    for (const powerUp of next.powerUps) {
+      powerUp.vy += POWERUP_GRAVITY * k;
+      powerUp.y += powerUp.vy * k;
+    }
+
+    // Timed Effects count down during play only. As with the Interstitial
+    // clock, a fraction of a slice is enough to call an Effect out: repeated
+    // subtraction drifts, and the duration is fixed in slices.
+    for (const e of next.effects) e.msLeft -= dtMs;
+    next.effects = next.effects.filter((e) => e.msLeft >= DT_EPSILON);
+
+    // The Paddle catches a drop that reaches its band: +50 points, the drop
+    // is gone, and its Effect activates — or, if already active, its timer is
+    // refreshed rather than stacked. A drop that falls past the bottom of the
+    // Field, top edge first, is missed and gone.
+    const halfW = next.paddle.width / 2;
+    const caught: PowerUp[] = [];
+    next.powerUps = next.powerUps.filter((p) => {
+      const overPaddle = Math.abs(p.x - next.paddle.x) <= halfW + POWERUP_RADIUS;
+      const atPaddle = p.y + POWERUP_RADIUS >= paddleTop && p.y - POWERUP_RADIUS <= PADDLE_BASELINE_Y;
+      if (overPaddle && atPaddle) {
+        caught.push(p);
+        return false;
+      }
+      return p.y - POWERUP_RADIUS <= FIELD_HEIGHT;
+    });
+    for (const p of caught) {
+      next.score += POWERUP_CATCH_POINTS;
+      events.push({ kind: "power-up-caught", x: p.x, y: p.y, powerUpKind: p.kind });
+      const durationMs = effectDurationMs(p.kind);
+      const active = next.effects.find((e) => e.kind === p.kind);
+      if (active) active.msLeft = durationMs; // refresh, not stack
+      else next.effects.push({ kind: p.kind, msLeft: durationMs });
+    }
+    syncPaddleToEffects();
 
     // The speed cap is global: whatever the per-hit speed-ups accumulated,
     // the Ball never flies faster than this (spec #1, ticket #4).

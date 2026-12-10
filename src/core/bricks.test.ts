@@ -10,6 +10,7 @@ import {
   BALL_MAX_SPEED,
   LEVEL_CLEAR_BONUS,
   INTERSTITIAL_MS,
+  POWERUP_CATCH_POINTS,
 } from "./layout";
 
 const DT = 1000 / 60;
@@ -249,8 +250,12 @@ describe("Level clear & the Interstitial", () => {
     expect(w.state).toBe("victory");
     expect(events).toContainEqual({ kind: "victory" });
     // The Gauntlet: 24 three-hit Bricks (72 hits) + 48 two-hit (96) + 48
-    // Standard (48) = 216 hits, plus the Level-clear bonus.
-    expect(w.score).toBe(216 * BRICK_POINTS_PER_HIT + LEVEL_CLEAR_BONUS);
+    // Standard (48) = 216 hits, plus the Level-clear bonus, plus every
+    // Power-up the Paddle caught on the way down (ticket #6).
+    const caught = clearedEvents.filter((e) => e.kind === "power-up-caught").length;
+    expect(w.score).toBe(
+      216 * BRICK_POINTS_PER_HIT + LEVEL_CLEAR_BONUS + caught * POWERUP_CATCH_POINTS,
+    );
   });
 
   test("a new-run from victory starts a fresh Run: title's First Contact, Lives, score reset", () => {

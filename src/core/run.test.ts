@@ -8,6 +8,7 @@ import {
   BALL_RADIUS,
   LEVEL_CLEAR_BONUS,
   BRICK_POINTS_PER_HIT,
+  POWERUP_CATCH_POINTS,
 } from "./layout";
 
 const DT = 1000 / 60;
@@ -37,14 +38,19 @@ function serveIfWaiting(world: World): World {
     : world;
 }
 
-function clearLevel(world: World): World {
+// Clears a Level brick by brick, counting the Power-up catches paid on the
+// way (ticket #6 drops are seeded, so the count is fixed per seed).
+function clearLevel(world: World): { world: World; caught: number } {
   let w = serveIfWaiting(world);
+  let caught = 0;
   let guard = 0;
   while (w.state === "playing" && guard++ < 2000) {
     aimAtFrontBrick(w);
-    w = step(w, [], DT).world;
+    const result = step(w, [], DT);
+    caught += result.events.filter((e) => e.kind === "power-up-caught").length;
+    w = result.world;
   }
-  return w;
+  return { world: w, caught };
 }
 
 function pastInterstitial(world: World): World {
@@ -105,7 +111,7 @@ describe("a full Run of five Levels", () => {
       // Level one is already in flight; Levels 2-5 arrive from the Interstitial
       // waiting on their Serve.
       expect(["playing", "serving"]).toContain(world.state);
-      world = pastInterstitial(clearLevel(world));
+      world = pastInterstitial(clearLevel(world).world);
     }
     expect(seenLevels).toEqual([1, 2, 3, 4, 5]);
     expect(world.state).toBe("victory");
@@ -121,10 +127,16 @@ describe("a full Run of five Levels", () => {
     //                                              total = 681 hits
     expect(681 * BRICK_POINTS_PER_HIT + 5 * LEVEL_CLEAR_BONUS).toBe(9310);
     let world = serveRun(createWorld(42));
+    let caught = 0;
     for (let level = 1; level <= LEVEL_COUNT; level++) {
-      world = pastInterstitial(clearLevel(world));
+      const cleared = clearLevel(world);
+      caught += cleared.caught;
+      world = pastInterstitial(cleared.world);
     }
     expect(world.state).toBe("victory");
-    expect(world.score).toBe(681 * BRICK_POINTS_PER_HIT + LEVEL_CLEAR_BONUS * LEVEL_COUNT);
+    // Every hit, every bonus, and every Power-up caught on the way (ticket #6).
+    expect(world.score).toBe(
+      681 * BRICK_POINTS_PER_HIT + LEVEL_CLEAR_BONUS * LEVEL_COUNT + caught * POWERUP_CATCH_POINTS,
+    );
   });
 });

@@ -9,6 +9,8 @@ import {
   PADDLE_HEIGHT,
   BALL_RADIUS,
   LIVES_PER_RUN,
+  WIDE_PADDLE_MS,
+  SLOW_BALL_MS,
 } from "./layout";
 import { buildLevel } from "./levels";
 
@@ -50,6 +52,25 @@ export interface Brick {
   maxToughness: number; // starting toughness (1 = Standard, >1 = Tough)
 }
 
+// The two timed Effects a Power-up can carry (ticket #6). Multi-ball arrives
+// with its own ticket and is instant, never timed.
+export type EffectKind = "wide-paddle" | "slow-ball";
+
+// A Power-up in flight: a drop from a shattering Brick, falling under
+// gravity toward the Paddle.
+export interface PowerUp {
+  kind: EffectKind;
+  x: number;
+  y: number;
+  vy: number; // px/s downward, growing with gravity
+}
+
+// An active timed Effect, counting down in milliseconds.
+export interface Effect {
+  kind: EffectKind;
+  msLeft: number;
+}
+
 export interface World {
   state: State;
   rng: Rng;
@@ -60,6 +81,8 @@ export interface World {
   score: number;
   level: number;
   interstitialMs: number; // time left in the Interstitial State
+  powerUps: PowerUp[]; // drops in flight
+  effects: Effect[]; // timed Effects currently active
 }
 
 // Mulberry32: a small, deterministic PRNG. drawRng advances the state without
@@ -74,6 +97,12 @@ export function drawRng(rng: Rng): { value: number; state: number } {
   const t2 = t + Math.imul(t ^ (t >>> 7), t | 61) ^ t;
   const value = ((t2 ^ (t2 >>> 14)) >>> 0) / 4294967296;
   return { value, state: a };
+}
+
+// How long a timed Effect lasts, by kind (spec #1, ticket #6). One source of
+// truth for the physics and the renderer alike.
+export function effectDurationMs(kind: EffectKind): number {
+  return kind === "wide-paddle" ? WIDE_PADDLE_MS : SLOW_BALL_MS;
 }
 
 // A Ball in a Serve rides just above the Paddle, centred on it.
@@ -98,5 +127,7 @@ export function createWorld(seed: number): World {
     score: 0,
     level: 1,
     interstitialMs: 0,
+    powerUps: [],
+    effects: [],
   };
 }
