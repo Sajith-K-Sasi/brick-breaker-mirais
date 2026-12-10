@@ -7,7 +7,7 @@ import {
   PADDLE_BASELINE_Y,
   PADDLE_HEIGHT,
   BALL_RADIUS,
-  BALL_BASE_SPEED,
+  baseBallSpeed,
   BALL_HIT_SPEEDUP,
   BALL_MAX_SPEED,
   BRICK_POINTS_PER_HIT,
@@ -94,11 +94,14 @@ export function step(
       next.rng = { state: mag.state };
       const direction = dir.value < 0.5 ? -1 : 1;
       const angle = Math.PI / 12 + (Math.PI / 4 - Math.PI / 12) * mag.value;
+      // The Serve's speed is the current Level's base speed: each Level flies
+      // faster than the one before (spec #1, ticket #5).
+      const speed = baseBallSpeed(next.level);
       next.ball = {
         ...attachBallToPaddle(next.paddle),
         // Above horizontal: cos drives the flight, sin the climb.
-        vx: Math.cos(angle) * BALL_BASE_SPEED * direction,
-        vy: -Math.sin(angle) * BALL_BASE_SPEED,
+        vx: Math.cos(angle) * speed * direction,
+        vy: -Math.sin(angle) * speed,
       };
       events.push({ kind: "serve-launched", angle: direction * angle });
       changeState("playing");

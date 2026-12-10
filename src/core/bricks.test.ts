@@ -233,11 +233,11 @@ describe("Level clear & the Interstitial", () => {
 
   test(`clearing the last available Level (of ${LEVEL_COUNT}) ends the Run in victory after the Interstitial`, () => {
     const world = worldInPlay();
-    world.level = 2; // the last Level of this ticket
-    world.bricks = buildLevel(2); // The Wedge
+    world.level = LEVEL_COUNT; // the last Level in play order
+    world.bricks = buildLevel(LEVEL_COUNT); // The Gauntlet
     const { world: cleared, events: clearedEvents } = clearLevel(world);
     expect(cleared.state).toBe("interstitial");
-    expect(clearedEvents).toContainEqual({ kind: "level-cleared", level: 2 });
+    expect(clearedEvents).toContainEqual({ kind: "level-cleared", level: LEVEL_COUNT });
     // The Interstitial runs out with no next Level to advance into.
     let w = cleared;
     const events: GameEvent[] = [];
@@ -248,14 +248,15 @@ describe("Level clear & the Interstitial", () => {
     }
     expect(w.state).toBe("victory");
     expect(events).toContainEqual({ kind: "victory" });
-    // 69 Standard Bricks (690) + 3 two-hit Tough Bricks (60) + the bonus.
-    expect(w.score).toBe(69 * BRICK_POINTS_PER_HIT + 6 * BRICK_POINTS_PER_HIT + LEVEL_CLEAR_BONUS);
+    // The Gauntlet: 24 three-hit Bricks (72 hits) + 48 two-hit (96) + 48
+    // Standard (48) = 216 hits, plus the Level-clear bonus.
+    expect(w.score).toBe(216 * BRICK_POINTS_PER_HIT + LEVEL_CLEAR_BONUS);
   });
 
   test("a new-run from victory starts a fresh Run: title's First Contact, Lives, score reset", () => {
     const world = worldInPlay();
-    world.level = 2;
-    world.bricks = buildLevel(2);
+    world.level = LEVEL_COUNT;
+    world.bricks = buildLevel(LEVEL_COUNT);
     const { world: cleared } = clearLevel(world);
     let w = cleared;
     while (w.state === "interstitial") w = step(w, [], DT).world;
