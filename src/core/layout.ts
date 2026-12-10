@@ -28,6 +28,9 @@ export const PADDLE_SPEED = 400;
 export const BALL_RADIUS = 8;
 // Level one's base speed; later Levels get higher base speeds (spec #1).
 export const BALL_BASE_SPEED = 120;
+// How much faster each Level serves than the one before (spec #1, ticket #5).
+// Five Levels: 120, 135, 150, 165, 180 px/s — all inside BALL_MAX_SPEED.
+export const BALL_SPEED_PER_LEVEL = 15;
 // A Brick hit nudges the Ball faster; the speed-up is small, and the speed
 // never exceeds the global cap (spec #1, ticket #4).
 export const BALL_HIT_SPEEDUP = 8;
@@ -42,3 +45,9 @@ export const LEVEL_CLEAR_BONUS = 500;
 export const INTERSTITIAL_MS = 2000;
 
 export const LIVES_PER_RUN = 3;
+
+// The Ball's base speed on a Level: the Level one base plus the ramp for each
+// Level played before it. Pure, so the Serve and the tests read the same number.
+export function baseBallSpeed(level: number): number {
+  return BALL_BASE_SPEED + Math.max(0, level - 1) * BALL_SPEED_PER_LEVEL;
+}
