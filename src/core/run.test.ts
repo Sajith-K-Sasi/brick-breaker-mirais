@@ -26,10 +26,10 @@ function serveRun(world: World) {
 // its current speed, so a Level clears brick by brick through the seam alone.
 function aimAtFrontBrick(world: World) {
   const brick = world.bricks[0];
-  world.ball.x = brick.x + brick.width / 2;
-  world.ball.y = brick.y - BALL_RADIUS + 1;
-  world.ball.vx = 0;
-  world.ball.vy = Math.abs(world.ball.vy) || BALL_BASE_SPEED;
+  world.balls[0].x = brick.x + brick.width / 2;
+  world.balls[0].y = brick.y - BALL_RADIUS + 1;
+  world.balls[0].vx = 0;
+  world.balls[0].vy = Math.abs(world.balls[0].vy) || BALL_BASE_SPEED;
 }
 
 function serveIfWaiting(world: World): World {
@@ -67,7 +67,7 @@ describe("the per-Level speed ramp", () => {
       const world = createWorld(42);
       world.level = level;
       world.bricks = buildLevel(level);
-      speeds.push(Math.hypot(serveRun(world).ball.vx, serveRun(world).ball.vy));
+      speeds.push(Math.hypot(serveRun(world).balls[0].vx, serveRun(world).balls[0].vy));
     }
     // Level one serves at the base speed the Field is tuned around.
     expect(speeds[0]).toBeCloseTo(BALL_BASE_SPEED, 6);
@@ -82,22 +82,22 @@ describe("the per-Level speed ramp", () => {
     const fastWorld = createWorld(42);
     fastWorld.level = 3;
     fastWorld.bricks = buildLevel(3);
-    const level3Serve = Math.hypot(serveRun(fastWorld).ball.vx, serveRun(fastWorld).ball.vy);
+    const level3Serve = Math.hypot(serveRun(fastWorld).balls[0].vx, serveRun(fastWorld).balls[0].vy);
 
     const slowWorld = createWorld(42); // still Level 1
-    const level1Serve = Math.hypot(serveRun(slowWorld).ball.vx, serveRun(slowWorld).ball.vy);
+    const level1Serve = Math.hypot(serveRun(slowWorld).balls[0].vx, serveRun(slowWorld).balls[0].vy);
     expect(level3Serve).toBeGreaterThan(level1Serve);
 
     // Drop the Level-3 Ball out the bottom: the Run serves again, faster
     // than Level 1 ever served.
     const playing = serveRun(fastWorld);
-    playing.ball.x = 40;
-    playing.ball.y = 1000;
-    playing.ball.vy = BALL_MAX_SPEED;
+    playing.balls[0].x = 40;
+    playing.balls[0].y = 1000;
+    playing.balls[0].vy = BALL_MAX_SPEED;
     const afterLoss = step(playing, [], DT).world;
     expect(afterLoss.state).toBe("serving");
     const reserved = step(afterLoss, [{ kind: "serve" }], DT).world;
-    expect(Math.hypot(reserved.ball.vx, reserved.ball.vy)).toBeCloseTo(level3Serve, 6);
+    expect(Math.hypot(reserved.balls[0].vx, reserved.balls[0].vy)).toBeCloseTo(level3Serve, 6);
   });
 });
 

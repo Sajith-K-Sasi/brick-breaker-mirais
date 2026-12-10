@@ -237,11 +237,14 @@ function draw(w: World) {
     PADDLE_HEIGHT
   );
 
-  // Ball — a dot. While serving it waits on the Paddle in accent.
+  // Balls — a dot each; every Ball in play is visible (ticket #7). While
+  // serving, the Ball waits on the Paddle in accent.
   ctx.fillStyle = w.state === "serving" ? ACCENT : LIGHT;
-  ctx.beginPath();
-  ctx.arc(w.ball.x, w.ball.y, BALL_RADIUS, 0, Math.PI * 2);
-  ctx.fill();
+  for (const ball of w.balls) {
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, BALL_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Power-ups in flight — the coloured drop falling under gravity.
   for (const p of w.powerUps) {
@@ -340,11 +343,23 @@ function draw(w: World) {
 const EFFECT_VISUALS: Record<EffectKind, { color: string; letter: string }> = {
   "wide-paddle": { color: "#3e63dd", letter: "W" },
   "slow-ball": { color: "#3ad4c3", letter: "S" },
+  "multi-ball": { color: "#f5d90a", letter: "M" },
 };
 
 // Juice is host-side: shatters burst particles where the Brick stood.
 function spawnFromEvents(event: GameEvent) {
   if (event.kind === "brick-shattered") spawnShatter(event.x, event.y, event.row);
+}
+
+// Dev-only debug hook for scripted UI play: lets a test harness read the
+// live World and inject one. Guarded so production builds ship without it.
+if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) {
+  (window as unknown as { __mirai?: { get(): World; set(w: World): void } }).__mirai = {
+    get: () => world,
+    set: (w: World) => {
+      world = w;
+    },
+  };
 }
 
 // -- the loop: fixed-timestep core, 60 Hz, on any display rate --

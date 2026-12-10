@@ -52,9 +52,12 @@ export interface Brick {
   maxToughness: number; // starting toughness (1 = Standard, >1 = Tough)
 }
 
-// The two timed Effects a Power-up can carry (ticket #6). Multi-ball arrives
-// with its own ticket and is instant, never timed.
-export type EffectKind = "wide-paddle" | "slow-ball";
+// The Effects a Power-up can carry. Wide paddle and slow ball are timed;
+// Multi-ball (ticket #7) is instant and never joins the timed list.
+export type EffectKind = "wide-paddle" | "slow-ball" | "multi-ball";
+
+// The kinds that are timed Effects, counting down once active.
+export type TimedEffectKind = Exclude<EffectKind, "multi-ball">;
 
 // A Power-up in flight: a drop from a shattering Brick, falling under
 // gravity toward the Paddle.
@@ -67,7 +70,7 @@ export interface PowerUp {
 
 // An active timed Effect, counting down in milliseconds.
 export interface Effect {
-  kind: EffectKind;
+  kind: TimedEffectKind;
   msLeft: number;
 }
 
@@ -75,7 +78,9 @@ export interface World {
   state: State;
   rng: Rng;
   paddle: Paddle;
-  ball: Ball;
+  // Every Ball in play. A Serve carries exactly one; a Multi-ball makes it a
+  // Fan of up to MAX_BALLS. A Life is lost only when the last one falls.
+  balls: Ball[];
   bricks: Brick[];
   lives: number;
   score: number;
@@ -101,7 +106,7 @@ export function drawRng(rng: Rng): { value: number; state: number } {
 
 // How long a timed Effect lasts, by kind (spec #1, ticket #6). One source of
 // truth for the physics and the renderer alike.
-export function effectDurationMs(kind: EffectKind): number {
+export function effectDurationMs(kind: TimedEffectKind): number {
   return kind === "wide-paddle" ? WIDE_PADDLE_MS : SLOW_BALL_MS;
 }
 
@@ -121,7 +126,7 @@ export function createWorld(seed: number): World {
     state: "title",
     rng: createRng(seed),
     paddle,
-    ball: attachBallToPaddle(paddle),
+    balls: [attachBallToPaddle(paddle)],
     bricks: buildLevel(1),
     lives: LIVES_PER_RUN,
     score: 0,

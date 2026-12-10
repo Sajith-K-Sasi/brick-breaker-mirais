@@ -32,8 +32,8 @@ describe("the deterministic core seam", () => {
     expect(world.level).toBe(1);
     expect(world.paddle.x).toBe(FIELD_WIDTH / 2);
     expect(world.paddle.width).toBe(PADDLE_WIDTH);
-    expect(world.ball.x).toBe(FIELD_WIDTH / 2);
-    expect(world.ball.y).toBe(PADDLE_BASELINE_Y - PADDLE_HEIGHT - BALL_RADIUS);
+    expect(world.balls[0].x).toBe(FIELD_WIDTH / 2);
+    expect(world.balls[0].y).toBe(PADDLE_BASELINE_Y - PADDLE_HEIGHT - BALL_RADIUS);
   });
 
   test("a start command moves the world from title to serving, emitting state-changed", () => {
@@ -59,14 +59,14 @@ describe("the deterministic core seam", () => {
     const world = step(createWorld(42), [{ kind: "start" }], DT).world;
     const result = step(world, [{ kind: "paddle-move", dx: 40 }], DT);
     expect(result.world.paddle.x).toBe(FIELD_WIDTH / 2 + 40);
-    expect(result.world.ball.x).toBe(FIELD_WIDTH / 2 + 40);
+    expect(result.world.balls[0].x).toBe(FIELD_WIDTH / 2 + 40);
   });
 
   test("the Paddle is clamped to the Field edges and the Ball keeps riding it", () => {
     const world = step(createWorld(42), [{ kind: "start" }], DT).world;
     const atRightEdge = step(world, [{ kind: "paddle-move", dx: FIELD_WIDTH }], DT).world;
     expect(atRightEdge.paddle.x).toBe(FIELD_WIDTH - PADDLE_WIDTH / 2);
-    expect(atRightEdge.ball.x).toBe(FIELD_WIDTH - PADDLE_WIDTH / 2);
+    expect(atRightEdge.balls[0].x).toBe(FIELD_WIDTH - PADDLE_WIDTH / 2);
 
     const atLeftEdge = step(atRightEdge, [{ kind: "paddle-move", dx: -FIELD_WIDTH }], DT).world;
     expect(atLeftEdge.paddle.x).toBe(PADDLE_WIDTH / 2);
@@ -95,10 +95,10 @@ describe("the deterministic core seam", () => {
     const magnitude = Math.abs(launch.angle);
     expect(magnitude).toBeGreaterThanOrEqual(Math.PI / 12);
     expect(magnitude).toBeLessThanOrEqual(Math.PI / 4);
-    expect(Math.abs(result.world.ball.vx)).toBeGreaterThanOrEqual(Math.abs(result.world.ball.vy));
-    expect(result.world.ball.vy).toBeLessThan(0); // the Ball leaves the Paddle upward
-    expect(Math.hypot(result.world.ball.vx, result.world.ball.vy)).toBeCloseTo(BALL_BASE_SPEED, 5);
-    expect(Math.sign(result.world.ball.vx)).toBe(Math.sign(launch.angle)); // angle sign = direction
+    expect(Math.abs(result.world.balls[0].vx)).toBeGreaterThanOrEqual(Math.abs(result.world.balls[0].vy));
+    expect(result.world.balls[0].vy).toBeLessThan(0); // the Ball leaves the Paddle upward
+    expect(Math.hypot(result.world.balls[0].vx, result.world.balls[0].vy)).toBeCloseTo(BALL_BASE_SPEED, 5);
+    expect(Math.sign(result.world.balls[0].vx)).toBe(Math.sign(launch.angle)); // angle sign = direction
   });
 
   test("the Serve direction is a seeded coin flip: left and right both occur across seeds", () => {
@@ -121,107 +121,107 @@ describe("the deterministic core seam", () => {
 
   test("while playing, the Ball flies at constant velocity on every time slice", () => {
     const world = worldInPlay();
-    const { x: x0, y: y0, vx: vx0, vy: vy0 } = world.ball;
+    const { x: x0, y: y0, vx: vx0, vy: vy0 } = world.balls[0];
     const result = step(world, [], 5 * DT); // half a second, no walls in the way
-    expect(result.world.ball.x).toBeCloseTo(x0 + vx0 * (5 * DT / 1000), 5);
-    expect(result.world.ball.y).toBeCloseTo(y0 + vy0 * (5 * DT / 1000), 5);
+    expect(result.world.balls[0].x).toBeCloseTo(x0 + vx0 * (5 * DT / 1000), 5);
+    expect(result.world.balls[0].y).toBeCloseTo(y0 + vy0 * (5 * DT / 1000), 5);
   });
 
   test("the Ball bounces off the top wall: velocity flips and the Ball is clamped inside", () => {
     const world = worldInPlay();
-    world.ball.x = FIELD_WIDTH / 2;
-    world.ball.y = BALL_RADIUS - 1; // one px into the top wall
-    world.ball.vx = 0;
-    world.ball.vy = -BALL_BASE_SPEED;
+    world.balls[0].x = FIELD_WIDTH / 2;
+    world.balls[0].y = BALL_RADIUS - 1; // one px into the top wall
+    world.balls[0].vx = 0;
+    world.balls[0].vy = -BALL_BASE_SPEED;
     const result = step(world, [], DT);
-    expect(result.world.ball.vy).toBe(BALL_BASE_SPEED);
-    expect(result.world.ball.y).toBeLessThanOrEqual(BALL_RADIUS);
+    expect(result.world.balls[0].vy).toBe(BALL_BASE_SPEED);
+    expect(result.world.balls[0].y).toBeLessThanOrEqual(BALL_RADIUS);
   });
 
   test("the Ball bounces off the side walls: horizontal velocity flips, position clamped inside", () => {
     const world = worldInPlay();
-    world.ball.x = FIELD_WIDTH - BALL_RADIUS + 1; // one px into the right wall
-    world.ball.y = FIELD_HEIGHT / 2;
-    world.ball.vx = BALL_BASE_SPEED;
-    world.ball.vy = 0;
+    world.balls[0].x = FIELD_WIDTH - BALL_RADIUS + 1; // one px into the right wall
+    world.balls[0].y = FIELD_HEIGHT / 2;
+    world.balls[0].vx = BALL_BASE_SPEED;
+    world.balls[0].vy = 0;
     const rightBounce = step(world, [], DT);
-    expect(rightBounce.world.ball.vx).toBe(-BALL_BASE_SPEED);
-    expect(rightBounce.world.ball.x).toBeGreaterThanOrEqual(FIELD_WIDTH - BALL_RADIUS);
+    expect(rightBounce.world.balls[0].vx).toBe(-BALL_BASE_SPEED);
+    expect(rightBounce.world.balls[0].x).toBeGreaterThanOrEqual(FIELD_WIDTH - BALL_RADIUS);
 
     const leftWorld = worldInPlay();
-    leftWorld.ball.x = BALL_RADIUS - 1; // one px into the left wall
-    leftWorld.ball.y = FIELD_HEIGHT / 2;
-    leftWorld.ball.vx = -BALL_BASE_SPEED;
-    leftWorld.ball.vy = 0;
+    leftWorld.balls[0].x = BALL_RADIUS - 1; // one px into the left wall
+    leftWorld.balls[0].y = FIELD_HEIGHT / 2;
+    leftWorld.balls[0].vx = -BALL_BASE_SPEED;
+    leftWorld.balls[0].vy = 0;
     const leftBounce = step(leftWorld, [], DT);
-    expect(leftBounce.world.ball.vx).toBe(BALL_BASE_SPEED);
-    expect(leftBounce.world.ball.x).toBeLessThanOrEqual(BALL_RADIUS);
+    expect(leftBounce.world.balls[0].vx).toBe(BALL_BASE_SPEED);
+    expect(leftBounce.world.balls[0].x).toBeLessThanOrEqual(BALL_RADIUS);
   });
 
   test("a hit on the Paddle centre sends the Ball straight up at the same speed, emitting paddle-hit", () => {
     const world = worldInPlay();
-    world.ball.x = FIELD_WIDTH / 2;
-    world.ball.y = PADDLE_TOP - BALL_RADIUS; // just about to touch the Paddle
-    world.ball.vx = 0;
-    world.ball.vy = BALL_BASE_SPEED;
+    world.balls[0].x = FIELD_WIDTH / 2;
+    world.balls[0].y = PADDLE_TOP - BALL_RADIUS; // just about to touch the Paddle
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_BASE_SPEED;
     const result = step(world, [], DT);
     expect(result.events).toContainEqual({ kind: "paddle-hit" });
-    expect(result.world.ball.vx).toBeCloseTo(0, 5);
-    expect(result.world.ball.vy).toBeCloseTo(-BALL_BASE_SPEED, 5);
-    expect(result.world.ball.y).toBeLessThanOrEqual(PADDLE_TOP - BALL_RADIUS);
+    expect(result.world.balls[0].vx).toBeCloseTo(0, 5);
+    expect(result.world.balls[0].vy).toBeCloseTo(-BALL_BASE_SPEED, 5);
+    expect(result.world.balls[0].y).toBeLessThanOrEqual(PADDLE_TOP - BALL_RADIUS);
   });
 
   test("a hit at the Paddle edge sends the Ball up to 45° above horizontal", () => {
     const world = worldInPlay();
-    world.ball.x = FIELD_WIDTH / 2 + PADDLE_WIDTH / 2; // dead centre of the right edge
-    world.ball.y = PADDLE_TOP - BALL_RADIUS;
-    world.ball.vx = 0;
-    world.ball.vy = BALL_BASE_SPEED;
+    world.balls[0].x = FIELD_WIDTH / 2 + PADDLE_WIDTH / 2; // dead centre of the right edge
+    world.balls[0].y = PADDLE_TOP - BALL_RADIUS;
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_BASE_SPEED;
     const result = step(world, [], DT);
     expect(result.events).toContainEqual({ kind: "paddle-hit" });
-    expect(result.world.ball.vx).toBeGreaterThan(0); // deflected right
+    expect(result.world.balls[0].vx).toBeGreaterThan(0); // deflected right
     // 45° above horizontal: |vx| == |vy|, same total speed.
-    expect(Math.abs(result.world.ball.vx)).toBeCloseTo(Math.abs(result.world.ball.vy), 5);
-    expect(Math.hypot(result.world.ball.vx, result.world.ball.vy)).toBeCloseTo(BALL_BASE_SPEED, 5);
+    expect(Math.abs(result.world.balls[0].vx)).toBeCloseTo(Math.abs(result.world.balls[0].vy), 5);
+    expect(Math.hypot(result.world.balls[0].vx, result.world.balls[0].vy)).toBeCloseTo(BALL_BASE_SPEED, 5);
   });
 
   test("a Ball not over the Paddle does not bounce off it", () => {
     const world = worldInPlay();
-    world.ball.x = FIELD_WIDTH / 2 + PADDLE_WIDTH / 2 + 40; // well past the Paddle
-    world.ball.y = PADDLE_TOP - BALL_RADIUS;
-    world.ball.vx = 0;
-    world.ball.vy = BALL_BASE_SPEED;
+    world.balls[0].x = FIELD_WIDTH / 2 + PADDLE_WIDTH / 2 + 40; // well past the Paddle
+    world.balls[0].y = PADDLE_TOP - BALL_RADIUS;
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_BASE_SPEED;
     const result = step(world, [], DT);
     expect(result.events).not.toContainEqual({ kind: "paddle-hit" });
-    expect(result.world.ball.vy).toBeGreaterThan(0); // still falling
+    expect(result.world.balls[0].vy).toBeGreaterThan(0); // still falling
   });
 
   test("a Ball lost out the bottom costs a Life, re-centres the Paddle, and returns to a Serve at base speed", () => {
     const world = worldInPlay();
     world.paddle.x = 150; // off-centre, so the re-centre is observable
-    world.ball.x = FIELD_WIDTH / 4;
-    world.ball.y = PADDLE_BASELINE_Y + 100; // past the Paddle, falling
-    world.ball.vx = 0;
-    world.ball.vy = BALL_BASE_SPEED;
+    world.balls[0].x = FIELD_WIDTH / 4;
+    world.balls[0].y = PADDLE_BASELINE_Y + 100; // past the Paddle, falling
+    world.balls[0].vx = 0;
+    world.balls[0].vy = BALL_BASE_SPEED;
     const result = step(world, [], DT);
     expect(result.events).toContainEqual({ kind: "life-lost" });
     expect(result.world.lives).toBe(2);
     expect(result.world.state).toBe("serving");
     expect(result.world.paddle.x).toBe(FIELD_WIDTH / 2);
-    expect(result.world.ball.x).toBe(FIELD_WIDTH / 2);
-    expect(result.world.ball.y).toBe(PADDLE_BASELINE_Y - PADDLE_HEIGHT - BALL_RADIUS);
+    expect(result.world.balls[0].x).toBe(FIELD_WIDTH / 2);
+    expect(result.world.balls[0].y).toBe(PADDLE_BASELINE_Y - PADDLE_HEIGHT - BALL_RADIUS);
     // the Ball is reset to base speed for the next Serve
-    expect(result.world.ball.vx).toBe(0);
-    expect(result.world.ball.vy).toBe(0);
+    expect(result.world.balls[0].vx).toBe(0);
+    expect(result.world.balls[0].vy).toBe(0);
   });
 
   const loseLife = (world: World) => {
     // Drop the Ball out the bottom below the Paddle, then step until it is gone.
     const moved = step(world, [{ kind: "paddle-move", dx: -300 }], DT).world;
-    moved.ball.x = FIELD_WIDTH / 4;
-    moved.ball.y = FIELD_HEIGHT + 10;
-    moved.ball.vx = 0;
-    moved.ball.vy = BALL_BASE_SPEED;
+    moved.balls[0].x = FIELD_WIDTH / 4;
+    moved.balls[0].y = FIELD_HEIGHT + 10;
+    moved.balls[0].vx = 0;
+    moved.balls[0].vy = BALL_BASE_SPEED;
     return step(moved, [], DT);
   };
 

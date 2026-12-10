@@ -36,6 +36,11 @@ export const BALL_SPEED_PER_LEVEL = 15;
 export const BALL_HIT_SPEEDUP = 8;
 export const BALL_MAX_SPEED = 200;
 
+// Multi-ball (spec #1, ticket #7): the Fan of three, capped at three Balls
+// in play, siblings fanned ±30° from the Ball in play's flight.
+export const MAX_BALLS = 3;
+export const BALL_FAN_SPREAD = Math.PI / 6; // 30°, either side of the flight
+
 // Scoring (spec #1): 10 points per hit on any Brick — a 2-hit Tough Brick
 // pays 20, a 3-hit one 30 — plus a bonus for clearing a Level.
 export const BRICK_POINTS_PER_HIT = 10;
@@ -64,4 +69,11 @@ export const SLOW_BALL_FACTOR = 0.7; // 70% of full speed while active
 // Level before it. Pure, so the Serve and the tests read the same number.
 export function baseBallSpeed(level: number): number {
   return BALL_BASE_SPEED + (level - 1) * BALL_SPEED_PER_LEVEL;
+}
+
+// Rotate a velocity by an angle (radians), same speed — one leg of the Fan.
+export function rotateVelocity(vx: number, vy: number, angle: number): { vx: number; vy: number } {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return { vx: vx * cos - vy * sin, vy: vx * sin + vy * cos };
 }
