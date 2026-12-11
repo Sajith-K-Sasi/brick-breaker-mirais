@@ -462,6 +462,10 @@ function draw(w: World) {
     ctx.font = "400 20px system-ui, sans-serif";
     ctx.fillText("click or press space to serve", FIELD_WIDTH / 2, 540);
   } else if (w.state === "interstitial") {
+    // The Interstitial gets the same composed treatment as the other
+    // screens: the shared dim backdrop, then the heading over the hint
+    // (ticket #22).
+    dimField();
     ctx.fillStyle = LIGHT;
     ctx.font = "700 48px system-ui, sans-serif";
     ctx.fillText(`Level ${w.level} cleared!`, FIELD_WIDTH / 2, 250);
