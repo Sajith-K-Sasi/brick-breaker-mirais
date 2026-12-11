@@ -205,6 +205,75 @@ function dimField(alpha = 0.55) {
   ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
 }
 
+// -- title-screen typography (ticket #18) --
+
+// Letter-spaced text, centred on cx. The canvas's own letterSpacing is
+// unevenly supported, so the line is measured and drawn glyph by glyph
+// instead. Returns the laid-out width, so callers can hang accents (the
+// title's underline) off the exact span.
+function drawSpacedText(text: string, cx: number, y: number, spacing: number): number {
+  const glyphs = Array.from(text);
+  const widths = glyphs.map((glyph) => ctx.measureText(glyph).width);
+  const total = widths.reduce((sum, width) => sum + width, 0) + spacing * (widths.length - 1);
+  let x = cx - total / 2;
+  const align = ctx.textAlign;
+  ctx.textAlign = "left";
+  glyphs.forEach((glyph, i) => {
+    ctx.fillText(glyph, x, y);
+    x += widths[i] + spacing;
+  });
+  ctx.textAlign = align;
+  return total;
+}
+
+// A control row is a centred run of segments — keycaps and prose. Keycaps
+// get a filled, bordered rounded key, so the keys read distinctly from the
+// prose beside them (ticket #18).
+type ControlSegment = { cap: string } | { text: string };
+
+const CAP_HEIGHT = 26;
+const CAP_PAD_X = 9;
+const CAP_FONT = "600 14px ui-monospace, SFMono-Regular, Menlo, monospace";
+const PROSE_FONT = "400 17px system-ui, sans-serif";
+const SEG_GAP = 10;
+
+function measureControlSegment(seg: ControlSegment): number {
+  const isCap = "cap" in seg;
+  ctx.save();
+  ctx.font = isCap ? CAP_FONT : PROSE_FONT;
+  const width = ctx.measureText(isCap ? seg.cap : seg.text).width;
+  ctx.restore();
+  return width + (isCap ? CAP_PAD_X * 2 : 0);
+}
+
+function drawControlLine(cx: number, y: number, segments: ControlSegment[]) {
+  const widths = segments.map(measureControlSegment);
+  const total = widths.reduce((sum, width) => sum + width, 0) + SEG_GAP * (segments.length - 1);
+  let x = cx - total / 2;
+  const align = ctx.textAlign;
+  ctx.textAlign = "center";
+  segments.forEach((seg, i) => {
+    if ("cap" in seg) {
+      ctx.fillStyle = "rgba(232,236,244,0.07)";
+      ctx.strokeStyle = "#55617a";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x, y - CAP_HEIGHT / 2, widths[i], CAP_HEIGHT, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = LIGHT;
+      ctx.font = CAP_FONT;
+      ctx.fillText(seg.cap, x + widths[i] / 2, y + 0.5);
+    } else {
+      ctx.fillStyle = MUTED;
+      ctx.font = PROSE_FONT;
+      ctx.fillText(seg.text, x + widths[i] / 2, y);
+    }
+    x += widths[i] + SEG_GAP;
+  });
+  ctx.textAlign = align;
+}
+
 function draw(w: World) {
   // Field background.
   ctx.fillStyle = "#14161f";
@@ -315,17 +384,39 @@ function draw(w: World) {
   ctx.textAlign = "center";
   if (w.state === "title") {
     dimField();
+    // The title sets the hierarchy: larger and letter-spaced, with an accent
+    // underline anchoring it above the rest of the screen (ticket #18).
     ctx.fillStyle = LIGHT;
-    ctx.font = "700 48px system-ui, sans-serif";
-    ctx.fillText("MIRAI Brick Breaker", FIELD_WIDTH / 2, 220);
+    ctx.font = "700 52px system-ui, sans-serif";
+    const titleWidth = drawSpacedText("MIRAI Brick Breaker", FIELD_WIDTH / 2, 195, 6);
+    ctx.fillStyle = ACCENT;
+    ctx.beginPath();
+    ctx.roundRect(FIELD_WIDTH / 2 - titleWidth / 2, 222, titleWidth, 4, 2);
+    ctx.fill();
     ctx.fillStyle = MUTED;
-    ctx.font = "400 20px system-ui, sans-serif";
-    ctx.fillText(`best ${best}`, FIELD_WIDTH / 2, 265);
-    ctx.fillText("mouse or ← → — move the paddle", FIELD_WIDTH / 2, 305);
-    ctx.fillText("click or space — serve the ball", FIELD_WIDTH / 2, 330);
+    ctx.font = "400 18px system-ui, sans-serif";
+    ctx.fillText(`best ${best}`, FIELD_WIDTH / 2, 264);
+    // Controls as neat keycap rows: the keys read as keys, the prose as prose
+    // (ticket #18).
+    drawControlLine(FIELD_WIDTH / 2, 320, [
+      { cap: "←" },
+      { cap: "→" },
+      { text: "move the paddle" },
+    ]);
+    drawControlLine(FIELD_WIDTH / 2, 364, [
+      { cap: "click" },
+      { text: "or" },
+      { cap: "space" },
+      { text: "serve the ball" },
+    ]);
+    // The call to action pulses: a gentle opacity cycle between 0.62 and 1,
+    // never a blink (ticket #18).
+    ctx.globalAlpha =
+      0.62 + 0.38 * (0.5 + 0.5 * Math.sin((performance.now() / 1800) * Math.PI * 2));
     ctx.fillStyle = LIGHT;
-    ctx.font = "400 24px system-ui, sans-serif";
-    ctx.fillText("click or press space to start", FIELD_WIDTH / 2, 390);
+    ctx.font = "600 22px system-ui, sans-serif";
+    ctx.fillText("click or press space to start", FIELD_WIDTH / 2, 436);
+    ctx.globalAlpha = 1;
   } else if (w.state === "serving") {
     ctx.fillStyle = MUTED;
     ctx.font = "400 20px system-ui, sans-serif";
