@@ -307,7 +307,16 @@ function draw(w: World) {
   ctx.lineTo(FIELD_WIDTH, PADDLE_BASELINE_Y);
   ctx.stroke();
 
-  // HUD top strip — score left, level centre, lives right (spec #1).
+  // HUD top strip — score left, level centre, lives right (spec #1). The
+  // strip sits on its own subtle panel, so it reads clearly over whatever
+  // row colour lies behind it (ticket #19).
+  ctx.fillStyle = "rgba(20,22,31,0.66)";
+  ctx.strokeStyle = "#3a4356";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(10, 5, FIELD_WIDTH - 20, 30, 8);
+  ctx.fill();
+  ctx.stroke();
   ctx.fillStyle = LIGHT;
   ctx.font = "600 18px system-ui, sans-serif";
   ctx.textBaseline = "middle";
@@ -321,6 +330,13 @@ function draw(w: World) {
     ctx.arc(FIELD_WIDTH - 24 - i * 18, 20, 6, 0, Math.PI * 2);
     ctx.fill();
   }
+  // The Best score rides the HUD with the rest of the Run state — the
+  // glossary places it on the title screen, the HUD, and the end screens
+  // (ticket #19).
+  ctx.fillStyle = MUTED;
+  ctx.font = "400 15px system-ui, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(`best ${best}`, FIELD_WIDTH - 92, 20);
   ctx.textAlign = "left";
 
   // Paddle — a short bar resting on the baseline.
