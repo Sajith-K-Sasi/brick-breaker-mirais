@@ -349,23 +349,37 @@ function draw(w: World) {
   ctx.fillText(`best ${best}`, FIELD_WIDTH - 92, 20);
   ctx.textAlign = "left";
 
-  // Paddle — a short bar resting on the baseline.
-  ctx.fillStyle = LIGHT;
-  ctx.fillRect(
+  // Paddle — a rounded bar in an accent-leaning tone, resting on the
+  // baseline (ticket #21).
+  const paddleTop = PADDLE_BASELINE_Y - PADDLE_HEIGHT;
+  const paddleFill = ctx.createLinearGradient(0, paddleTop, 0, paddleTop + PADDLE_HEIGHT);
+  paddleFill.addColorStop(0, shade(ACCENT, 1.25));
+  paddleFill.addColorStop(1, shade(ACCENT, 0.85));
+  ctx.fillStyle = paddleFill;
+  ctx.beginPath();
+  ctx.roundRect(
     w.paddle.x - w.paddle.width / 2,
-    PADDLE_BASELINE_Y - PADDLE_HEIGHT,
+    paddleTop,
     w.paddle.width,
-    PADDLE_HEIGHT
+    PADDLE_HEIGHT,
+    PADDLE_HEIGHT / 2
   );
+  ctx.fill();
 
-  // Balls — a dot each; every Ball in play is visible (ticket #7). While
-  // serving, the Ball waits on the Paddle in accent.
+  // Balls — a dot each, with a faint glow so flight stays trackable at the
+  // raised ball speeds (ticket #21). Every Ball in play stays visible
+  // (ticket #7); the waiting Ball keeps its accent treatment while serving.
+  ctx.save();
+  ctx.shadowColor =
+    w.state === "serving" ? "rgba(217,79,48,0.9)" : "rgba(232,236,244,0.55)";
+  ctx.shadowBlur = 12;
   ctx.fillStyle = w.state === "serving" ? ACCENT : LIGHT;
   for (const ball of w.balls) {
     ctx.beginPath();
     ctx.arc(ball.x, ball.y, BALL_RADIUS, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
 
   // Power-ups in flight — the coloured drop falling under gravity.
   for (const p of w.powerUps) {
