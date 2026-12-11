@@ -3,7 +3,7 @@
 // This file only: feeds commands into step() each frame, reads the World,
 // and paints it. Verified by typecheck, build, and play.
 
-import { createWorld, effectDurationMs, type World, type Brick, type EffectKind } from "./core/world";
+import { createWorld, effectDurationMs, type World, type EffectKind } from "./core/world";
 import { step, type Command, type GameEvent } from "./core/step";
 import { createAudioLayer } from "./audio";
 import { LEVEL_COUNT } from "./core/levels";
@@ -143,14 +143,11 @@ const ROW_COLORS = [
 ];
 const shade = (hex: string, f: number) => {
   const n = parseInt(hex.slice(1), 16);
-  const r = Math.round(((n >> 16) & 255) * f);
-  const g = Math.round(((n >> 8) & 255) * f);
-  const b = Math.round((n & 255) * f);
+  const clamp = (v: number) => Math.min(255, Math.round(v));
+  const r = clamp(((n >> 16) & 255) * f);
+  const g = clamp(((n >> 8) & 255) * f);
+  const b = clamp((n & 255) * f);
   return `rgb(${r},${g},${b})`;
-};
-const brickColor = (b: Brick) => {
-  const base = ROW_COLORS[b.row % ROW_COLORS.length];
-  return b.maxToughness > 1 ? shade(base, 0.55) : base;
 };
 
 // Shatter particles: host-side juice, spawned from brick-shattered events.
@@ -284,11 +281,24 @@ function draw(w: World) {
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, FIELD_WIDTH - 2, FIELD_HEIGHT - 2);
 
-  // Bricks — every live Brick in the World, coloured by row. Tough Bricks
-  // carry their hue darker, so multi-hit Bricks are readable at a glance.
+  // Bricks — every live Brick in the World, coloured by row and rendered as
+  // crafted tiles: rounded corners and a soft vertical gradient (ticket
+  // #20). Tough Bricks keep the same hue, visibly darker, so multi-hit
+  // Bricks stay readable at a glance.
   for (const b of w.bricks) {
-    ctx.fillStyle = brickColor(b);
-    ctx.fillRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2);
+    const base = ROW_COLORS[b.row % ROW_COLORS.length];
+    const tile = ctx.createLinearGradient(0, b.y, 0, b.y + b.height);
+    if (b.maxToughness > 1) {
+      tile.addColorStop(0, shade(base, 0.55));
+      tile.addColorStop(1, shade(base, 0.38));
+    } else {
+      tile.addColorStop(0, shade(base, 1.18));
+      tile.addColorStop(1, shade(base, 0.78));
+    }
+    ctx.fillStyle = tile;
+    ctx.beginPath();
+    ctx.roundRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2, 6);
+    ctx.fill();
     if (b.maxToughness > 1) {
       // Remaining hits as a chevron of dots along the Brick's bottom edge.
       ctx.fillStyle = "rgba(0,0,0,0.45)";
