@@ -3,7 +3,7 @@
 // This file only: feeds commands into step() each frame, reads the World,
 // and paints it. Verified by typecheck, build, and play.
 
-import { createWorld, effectDurationMs, type World, type Brick, type EffectKind } from "./core/world";
+import { createWorld, effectDurationMs, type World, type EffectKind } from "./core/world";
 import { step, type Command, type GameEvent } from "./core/step";
 import { createAudioLayer } from "./audio";
 import { LEVEL_COUNT } from "./core/levels";
@@ -143,14 +143,11 @@ const ROW_COLORS = [
 ];
 const shade = (hex: string, f: number) => {
   const n = parseInt(hex.slice(1), 16);
-  const r = Math.round(((n >> 16) & 255) * f);
-  const g = Math.round(((n >> 8) & 255) * f);
-  const b = Math.round((n & 255) * f);
+  const clamp = (v: number) => Math.min(255, Math.round(v));
+  const r = clamp(((n >> 16) & 255) * f);
+  const g = clamp(((n >> 8) & 255) * f);
+  const b = clamp((n & 255) * f);
   return `rgb(${r},${g},${b})`;
-};
-const brickColor = (b: Brick) => {
-  const base = ROW_COLORS[b.row % ROW_COLORS.length];
-  return b.maxToughness > 1 ? shade(base, 0.55) : base;
 };
 
 // Shatter particles: host-side juice, spawned from brick-shattered events.
@@ -284,11 +281,24 @@ function draw(w: World) {
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, FIELD_WIDTH - 2, FIELD_HEIGHT - 2);
 
-  // Bricks — every live Brick in the World, coloured by row. Tough Bricks
-  // carry their hue darker, so multi-hit Bricks are readable at a glance.
+  // Bricks — every live Brick in the World, coloured by row and rendered as
+  // crafted tiles: rounded corners and a soft vertical gradient (ticket
+  // #20). Tough Bricks keep the same hue, visibly darker, so multi-hit
+  // Bricks stay readable at a glance.
   for (const b of w.bricks) {
-    ctx.fillStyle = brickColor(b);
-    ctx.fillRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2);
+    const base = ROW_COLORS[b.row % ROW_COLORS.length];
+    const tile = ctx.createLinearGradient(0, b.y, 0, b.y + b.height);
+    if (b.maxToughness > 1) {
+      tile.addColorStop(0, shade(base, 0.55));
+      tile.addColorStop(1, shade(base, 0.38));
+    } else {
+      tile.addColorStop(0, shade(base, 1.18));
+      tile.addColorStop(1, shade(base, 0.78));
+    }
+    ctx.fillStyle = tile;
+    ctx.beginPath();
+    ctx.roundRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2, 6);
+    ctx.fill();
     if (b.maxToughness > 1) {
       // Remaining hits as a chevron of dots along the Brick's bottom edge.
       ctx.fillStyle = "rgba(0,0,0,0.45)";
@@ -307,7 +317,16 @@ function draw(w: World) {
   ctx.lineTo(FIELD_WIDTH, PADDLE_BASELINE_Y);
   ctx.stroke();
 
-  // HUD top strip — score left, level centre, lives right (spec #1).
+  // HUD top strip — score left, level centre, lives right (spec #1). The
+  // strip sits on its own subtle panel, so it reads clearly over whatever
+  // row colour lies behind it (ticket #19).
+  ctx.fillStyle = "rgba(20,22,31,0.66)";
+  ctx.strokeStyle = "#3a4356";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(10, 5, FIELD_WIDTH - 20, 30, 8);
+  ctx.fill();
+  ctx.stroke();
   ctx.fillStyle = LIGHT;
   ctx.font = "600 18px system-ui, sans-serif";
   ctx.textBaseline = "middle";
@@ -321,25 +340,46 @@ function draw(w: World) {
     ctx.arc(FIELD_WIDTH - 24 - i * 18, 20, 6, 0, Math.PI * 2);
     ctx.fill();
   }
+  // The Best score rides the HUD with the rest of the Run state — the
+  // glossary places it on the title screen, the HUD, and the end screens
+  // (ticket #19).
+  ctx.fillStyle = MUTED;
+  ctx.font = "400 15px system-ui, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(`best ${best}`, FIELD_WIDTH - 92, 20);
   ctx.textAlign = "left";
 
-  // Paddle — a short bar resting on the baseline.
-  ctx.fillStyle = LIGHT;
-  ctx.fillRect(
+  // Paddle — a rounded bar in an accent-leaning tone, resting on the
+  // baseline (ticket #21).
+  const paddleTop = PADDLE_BASELINE_Y - PADDLE_HEIGHT;
+  const paddleFill = ctx.createLinearGradient(0, paddleTop, 0, paddleTop + PADDLE_HEIGHT);
+  paddleFill.addColorStop(0, shade(ACCENT, 1.25));
+  paddleFill.addColorStop(1, shade(ACCENT, 0.85));
+  ctx.fillStyle = paddleFill;
+  ctx.beginPath();
+  ctx.roundRect(
     w.paddle.x - w.paddle.width / 2,
-    PADDLE_BASELINE_Y - PADDLE_HEIGHT,
+    paddleTop,
     w.paddle.width,
-    PADDLE_HEIGHT
+    PADDLE_HEIGHT,
+    PADDLE_HEIGHT / 2
   );
+  ctx.fill();
 
-  // Balls — a dot each; every Ball in play is visible (ticket #7). While
-  // serving, the Ball waits on the Paddle in accent.
+  // Balls — a dot each, with a faint glow so flight stays trackable at the
+  // raised ball speeds (ticket #21). Every Ball in play stays visible
+  // (ticket #7); the waiting Ball keeps its accent treatment while serving.
+  ctx.save();
+  ctx.shadowColor =
+    w.state === "serving" ? "rgba(217,79,48,0.9)" : "rgba(232,236,244,0.55)";
+  ctx.shadowBlur = 12;
   ctx.fillStyle = w.state === "serving" ? ACCENT : LIGHT;
   for (const ball of w.balls) {
     ctx.beginPath();
     ctx.arc(ball.x, ball.y, BALL_RADIUS, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
 
   // Power-ups in flight — the coloured drop falling under gravity.
   for (const p of w.powerUps) {
@@ -422,6 +462,10 @@ function draw(w: World) {
     ctx.font = "400 20px system-ui, sans-serif";
     ctx.fillText("click or press space to serve", FIELD_WIDTH / 2, 540);
   } else if (w.state === "interstitial") {
+    // The Interstitial gets the same composed treatment as the other
+    // screens: the shared dim backdrop, then the heading over the hint
+    // (ticket #22).
+    dimField();
     ctx.fillStyle = LIGHT;
     ctx.font = "700 48px system-ui, sans-serif";
     ctx.fillText(`Level ${w.level} cleared!`, FIELD_WIDTH / 2, 250);
